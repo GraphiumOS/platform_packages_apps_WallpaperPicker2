@@ -15,6 +15,7 @@
  */
 package com.android.wallpaper.picker.customization.ui
 
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -69,7 +70,14 @@ class ScreenSplitFragment : Fragment() {
                         }
                     setOnClickListener {
                         viewModel.selectPreviewScreen(screen)
-                        (activity as? CustomizationPickerActivity)?.showPicker()
+                        startActivity(
+                            Intent(requireContext(), ScreenStyleActivity::class.java)
+                                .putExtra(
+                                    ScreenStyleActivity.EXTRA_SCREEN,
+                                    if (screen == Screen.LOCK_SCREEN) ScreenStyleActivity.SCREEN_LOCK
+                                    else ScreenStyleActivity.SCREEN_HOME,
+                                )
+                        )
                     }
                 },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(160)).apply {

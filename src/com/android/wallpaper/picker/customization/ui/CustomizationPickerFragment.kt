@@ -194,6 +194,12 @@ class CustomizationPickerFragment :
             // Fragment is being restored, not initial creation
             isInitialCreation = false
         }
+        // Graphium: opened for one screen from the lock screen or home screen page.
+        arguments?.getString(ScreenStyleActivity.KEY_OPEN_SCREEN)?.let {
+            customizationPickerViewModel.selectPreviewScreen(
+                if (it == ScreenStyleActivity.SCREEN_HOME) Screen.HOME_SCREEN else Screen.LOCK_SCREEN
+            )
+        }
         // Graphium: opened from the first page, after the activity's enter animation has ended.
         if (arguments?.getBoolean(KEY_AFTER_ENTER_ANIMATION) == true) {
             isInitialCreation = false

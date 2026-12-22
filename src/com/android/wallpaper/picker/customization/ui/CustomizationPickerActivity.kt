@@ -172,6 +172,10 @@ class CustomizationPickerActivity :
                 Bundle().apply {
                     putString(KEY_SHORTCUT_SLOT_ID, intent.extras?.getString(KEY_SHORTCUT_SLOT_ID))
                     putString(WALLPAPER_LAUNCH_SOURCE, wallpaperLaunchSource)
+                    putString(
+                        ScreenStyleActivity.KEY_OPEN_SCREEN,
+                        intent.extras?.getString(ScreenStyleActivity.KEY_OPEN_SCREEN),
+                    )
                 }
 
             if (isDesktopStreamlineEnabled && destination == DESTINATION_WALLPAPER_CATEGORIES) {
@@ -197,7 +201,7 @@ class CustomizationPickerActivity :
                 // was specified)
                 args.putString(KEY_DESTINATION, destination)
                 pickerArgs = args
-                if (destination == null) {
+                if (destination == null && !intent.getBooleanExtra(ScreenStyleActivity.KEY_SKIP_SPLIT, false)) {
                     // Graphium: the first page splits the lock screen and the home screen.
                     supportFragmentManager
                         .beginTransaction()

@@ -40,6 +40,15 @@
 
     <!-- Error message indicating the app could not successfully set an image as the device
          wallpaper. [CHAR LIMIT=100] -->
+    <string name="wallpaper_style_wallpaper">Wallpaper</string>
+    <string name="wallpaper_style_clock">Clock</string>
+    <string name="wallpaper_style_cocoon">Cocoon</string>
+    <string name="wallpaper_style_shortcuts">Shortcuts</string>
+    <string name="wallpaper_style_current">Current</string>
+    <string name="wallpaper_style_all">All</string>
+    <string name="wallpaper_style_graphium">Graphium</string>
+    <string name="wallpaper_style_device">Device</string>
+    <string name="wallpaper_style_browse">Browse…</string>
     <string name="set_wallpaper_error_message">Unable to set wallpaper.</string>
 
     <!-- Error message indicating the app could not load the user-selected wallpaper image for
