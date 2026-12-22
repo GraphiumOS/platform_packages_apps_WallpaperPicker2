@@ -1138,7 +1138,14 @@ class CustomizationPickerFragment :
                 lock.sourcesVisible = false
                 home.sourcesVisible = false
                 activeTab = tab
-                rowWith(word)?.performClick()
+                if (optionOpen()) {
+                    // The editor does not change from one option to another: the open one is put
+                    // away first, and the next one is opened when that has finished
+                    closeOption()
+                    rootView.postDelayed({ rowWith(word)?.performClick() }, 450)
+                } else {
+                    rowWith(word)?.performClick()
+                }
             }
             paintTabs()
         }
