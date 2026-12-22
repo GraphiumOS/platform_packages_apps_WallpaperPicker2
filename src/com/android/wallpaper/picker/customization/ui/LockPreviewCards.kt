@@ -641,7 +641,7 @@ class LockPreviewCards(
     }
 
     companion object {
-        private const val FIXED_CARD_HEIGHT = 0.41f
+        private const val FIXED_CARD_HEIGHT = 0.44f
         private const val GRAPHIUM_PACKAGE = "com.graphium.wallpapers"
         private const val SOURCE_ALL = 0
         private const val SOURCE_GRAPHIUM = 1
