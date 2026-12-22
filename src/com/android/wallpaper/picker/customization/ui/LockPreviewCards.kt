@@ -209,6 +209,7 @@ class LockPreviewCards(
         private var alive = false
         private var generation = 0
         private var renderedWidth = 0
+        private var resizeCheck: Runnable? = null
         private var renderedHeight = 0
         // All the surfaces of this window share one host token, and the lock screen keeps only
         // one preview for a token: each card has a token of its own.
@@ -236,7 +237,19 @@ class LockPreviewCards(
                     // The size is known here; asking before it would render a preview of no size
                     override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, ht: Int) {
                         // A preview made for another size is made again, so it fits the card
-                        if (alive && (w != renderedWidth || ht != renderedHeight)) refreshPreview()
+                        // The card changes size while the panels slide in and out: the preview is
+                        // made again once, when the size has stopped changing, not at every step
+                        resizeCheck?.let { workspaceSurface.removeCallbacks(it) }
+                        if (alive && (w != renderedWidth || ht != renderedHeight)) {
+                            val check = Runnable {
+                                val now = workspaceSurface.holder.surfaceFrame
+                                if (alive && (now.width() != renderedWidth || now.height() != renderedHeight)) {
+                                    refreshPreview()
+                                }
+                            }
+                            resizeCheck = check
+                            workspaceSurface.postDelayed(check, RESIZE_SETTLE_MS)
+                        }
                         renderPreview()
                     }
 
@@ -641,6 +654,7 @@ class LockPreviewCards(
     }
 
     companion object {
+        private const val RESIZE_SETTLE_MS = 350L
         private const val FIXED_CARD_HEIGHT = 0.44f
         private const val GRAPHIUM_PACKAGE = "com.graphium.wallpapers"
         private const val SOURCE_ALL = 0
