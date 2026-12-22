@@ -204,6 +204,8 @@ class LockPreviewCards(
         private var callback: Message? = null
         private var alive = false
         private var generation = 0
+        private var renderedWidth = 0
+        private var renderedHeight = 0
         // All the surfaces of this window share one host token, and the lock screen keeps only
         // one preview for a token: each card has a token of its own.
         private val token = android.os.Binder()
@@ -228,7 +230,11 @@ class LockPreviewCards(
                     override fun surfaceCreated(holder: SurfaceHolder) {}
 
                     // The size is known here; asking before it would render a preview of no size
-                    override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, ht: Int) = renderPreview()
+                    override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, ht: Int) {
+                        // A preview made for another size is made again, so it fits the card
+                        if (alive && (w != renderedWidth || ht != renderedHeight)) releasePreview()
+                        renderPreview()
+                    }
 
                     override fun surfaceDestroyed(holder: SurfaceHolder) = releasePreview()
                 }
@@ -262,6 +268,8 @@ class LockPreviewCards(
             alive = true
             val mine = ++generation
             val frameSize = workspaceSurface.holder.surfaceFrame
+            renderedWidth = frameSize.width()
+            renderedHeight = frameSize.height()
             val extras = bundleOf(
                 SurfaceViewUtils.KEY_VIEW_WIDTH to frameSize.width(),
                 SurfaceViewUtils.KEY_VIEW_HEIGHT to frameSize.height(),
@@ -369,6 +377,10 @@ class LockPreviewCards(
 
     /** The front card is a little bigger than the ones beside it. */
     private fun arrange() {
+        // The side padding that puts the first and last card in the middle follows the size
+        if (cards.width > 0 && cards.height > 0 && abs(cards.paddingLeft - itemPad()) > 2) {
+            cards.post { refitCards() }
+        }
         val middle = cards.width / 2f
         for (i in 0 until cards.childCount) {
             val child = cards.getChildAt(i)
