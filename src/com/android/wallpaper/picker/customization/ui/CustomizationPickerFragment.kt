@@ -1083,6 +1083,7 @@ class CustomizationPickerFragment :
         val pills = ArrayList<TextView>()
         // The tabs are made further down; the switch above only needs them to show or hide them
         var tabsView: View? = null
+        var tabBuilder: ((Screen) -> Unit)? = null
         fun show(screen: Screen) {
             lock.visibility = if (screen == Screen.LOCK_SCREEN) View.VISIBLE else View.INVISIBLE
             home.visibility = if (screen == Screen.HOME_SCREEN) View.VISIBLE else View.INVISIBLE
@@ -1090,7 +1091,7 @@ class CustomizationPickerFragment :
                 val on = (i == 0) == (screen == Screen.LOCK_SCREEN)
                 pill.alpha = if (on) 1f else 0.55f
             }
-            tabsView?.visibility = if (screen == Screen.LOCK_SCREEN) View.VISIBLE else View.GONE
+            tabBuilder?.invoke(screen)
             customizationPickerViewModel.selectPreviewScreen(screen)
         }
         listOf(R.string.lock_screen_tab to Screen.LOCK_SCREEN, R.string.home_screen_tab to Screen.HOME_SCREEN)
@@ -1114,38 +1115,76 @@ class CustomizationPickerFragment :
                 )
             }
 
-        // The tabs of the lock screen: Wallpaper (the sources drop-down), Clock and Shortcuts. The
-        // clock and shortcuts are the original rows, pressed from here; the same tab again hides.
+        // The tabs: Wallpaper (the sources drop-down) and, for the screen shown, its options. The
+        // options are the original rows, which are not shown: a tab presses its row. The same tab
+        // again puts its panel away.
         val tabs = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
         tabsView = tabs
-        val tabViews = ArrayList<TextView>()
         var activeTab = 0
-        val lockRows = { rootView.findViewById<ViewGroup>(R.id.lock_customization_option_container) }
+        var shownScreen = Screen.LOCK_SCREEN
+        fun rows(): ViewGroup? =
+            rootView.findViewById(
+                if (shownScreen == Screen.LOCK_SCREEN) R.id.lock_customization_option_container
+                else R.id.home_customization_option_container
+            )
+        // The row whose title has the word in it
+        fun rowWith(word: String): View? {
+            val container = rows() ?: return null
+            for (i in 0 until container.childCount) {
+                val child = container.getChildAt(i)
+                val title = child.findViewById<TextView>(R.id.option_entry_title)?.text?.toString()
+                if (title != null && title.lowercase().contains(word)) return child
+            }
+            return null
+        }
         fun optionOpen() =
             customizationPickerViewModel.customizationOptionsViewModel.selectedOption.value != null
-        fun paintTabs() {
-            tabViews.forEachIndexed { i, tab -> tab.alpha = if (i == activeTab) 1f else 0.55f }
+        fun closeOption() {
+            if (optionOpen()) requireActivity().onBackPressedDispatcher.onBackPressed()
         }
-        fun selectTab(tab: Int) {
-            if (tab == 0) {
-                if (optionOpen()) requireActivity().onBackPressedDispatcher.onBackPressed()
+        fun paintTabs() {
+            for (i in 0 until tabs.childCount) tabs.getChildAt(i).alpha = if (i == activeTab) 1f else 0.55f
+        }
+        fun selectTab(tab: Int, word: String?) {
+            if (word == null) {
+                closeOption()
                 // Wallpaper again hides or shows the sources
                 lock.sourcesVisible = if (activeTab == 0) !lock.sourcesVisible else true
+                home.sourcesVisible = lock.sourcesVisible
                 activeTab = 0
             } else if (tab == activeTab) {
-                // The same tab again puts its panel away
-                if (optionOpen()) requireActivity().onBackPressedDispatcher.onBackPressed()
+                closeOption()
                 activeTab = 0
                 lock.sourcesVisible = true
+                home.sourcesVisible = true
             } else {
                 lock.sourcesVisible = false
+                home.sourcesVisible = false
                 activeTab = tab
-                lockRows()?.getChildAt(tab - 1)?.performClick()
+                rowWith(word)?.performClick()
             }
             paintTabs()
         }
-        listOf(R.string.wallpaper_style_wallpaper, R.string.wallpaper_style_clock, R.string.wallpaper_style_shortcuts)
-            .forEachIndexed { i, label ->
+        fun buildTabs(screen: Screen) {
+            shownScreen = screen
+            activeTab = 0
+            tabs.removeAllViews()
+            val items =
+                if (screen == Screen.LOCK_SCREEN) {
+                    listOf(
+                        R.string.wallpaper_style_wallpaper to null,
+                        R.string.wallpaper_style_clock to "clock",
+                        R.string.wallpaper_style_shortcuts to "shortcut",
+                    )
+                } else {
+                    listOf(
+                        R.string.wallpaper_style_wallpaper to null,
+                        R.string.wallpaper_style_colors to "color",
+                        R.string.wallpaper_style_icons to "icon",
+                        R.string.wallpaper_style_grid to "grid",
+                    )
+                }
+            items.forEachIndexed { i, (label, word) ->
                 val tab = TextView(ctx).apply {
                     setText(label)
                     textSize = 15f
@@ -1156,15 +1195,16 @@ class CustomizationPickerFragment :
                         cornerRadius = dp(22).toFloat()
                         setColor(Color.argb(60, 128, 128, 128))
                     }
-                    setOnClickListener { selectTab(i) }
+                    setOnClickListener { selectTab(i, word) }
                 }
-                tabViews.add(tab)
                 tabs.addView(
                     tab,
                     LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { setMargins(dp(6), 0, dp(6), 0) },
                 )
             }
-        paintTabs()
+            paintTabs()
+        }
+        tabBuilder = ::buildTabs
 
         val host = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -1184,12 +1224,12 @@ class CustomizationPickerFragment :
         header.addView(host, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         show(customizationPickerViewModel.selectedPreviewScreen.value)
 
-        // The original rows of the lock screen are not shown: the tabs press them instead
-        viewLifecycleOwner.lifecycleScope.launch {
-            customizationPickerViewModel.selectedPreviewScreen.collect { screen ->
-                rootView.post {
-                    if (screen == Screen.LOCK_SCREEN) lockRows()?.visibility = View.GONE
-                }
+        // The original rows are not shown, on either screen: the tabs press them instead. They get
+        // no height (the editor changes their visibility, but not their size).
+        for (id in listOf(R.id.lock_customization_option_container, R.id.home_customization_option_container)) {
+            rootView.findViewById<ViewGroup>(id)?.let { rows ->
+                rows.layoutParams = rows.layoutParams.apply { height = 0 }
+                rows.requestLayout()
             }
         }
 
