@@ -123,6 +123,7 @@ class LockPreviewCards(
             cards.adapter?.notifyDataSetChanged()
             cards.scrollToPosition(0)
             cards.post { arrange() }
+            buildChips()
         }
     }
 
@@ -483,42 +484,76 @@ class LockPreviewCards(
 
     private fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt()
 
-    /** Where the wallpapers come from, as a drop-down. */
-    private fun buildChips() {
-        if (chips.childCount > 0) return
-        val labels = listOf(
-            context.getString(R.string.wallpaper_style_all) to SOURCE_ALL,
-            context.getString(R.string.wallpaper_style_graphium) to SOURCE_GRAPHIUM,
-            context.getString(R.string.wallpaper_style_device) to SOURCE_DEVICE,
-            context.getString(R.string.wallpaper_style_browse) to SOURCE_BROWSE,
-        )
-        val adapter = object : android.widget.ArrayAdapter<String>(
-            context, android.R.layout.simple_spinner_dropdown_item, labels.map { it.first },
-        ) {
-            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
-                (super.getView(position, convertView, parent) as TextView).apply { setTextColor(Color.WHITE) }
+    private val sourceThumbs = HashMap<Int, Bitmap>()
 
-            override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View =
-                (super.getDropDownView(position, convertView, parent) as TextView).apply { setTextColor(Color.BLACK) }
-        }
-        val spinner = android.widget.Spinner(context)
-        spinner.adapter = adapter
-        spinner.onItemSelectedListener =
-            object : android.widget.AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(p: android.widget.AdapterView<*>?, v: View?, pos: Int, id: Long) {
-                    val source = labels[pos].second
-                    if (source == SOURCE_BROWSE) {
-                        // The file browser, then the list goes back to where it was
-                        spinner.setSelection(labels.indexOfFirst { it.second == filter }.coerceAtLeast(0))
-                        onBrowse()
-                    } else if (source != filter) {
-                        applyFilter(source)
+    /**
+     * Where the wallpapers come from, as a card: Graphium and Device, each with a picture of its
+     * first wallpaper and how many there are, and a Browse… entry for the file browser.
+     */
+    private fun buildChips() {
+        chips.removeAllViews()
+        val sources = listOf(
+            Triple(SOURCE_GRAPHIUM, context.getString(R.string.wallpaper_style_graphium), allWalls.count { it.source == SOURCE_GRAPHIUM }),
+            Triple(SOURCE_DEVICE, context.getString(R.string.wallpaper_style_device), allWalls.count { it.source == SOURCE_DEVICE }),
+            Triple(SOURCE_BROWSE, context.getString(R.string.wallpaper_style_browse), -1),
+        )
+        sources.forEach { (source, title, count) ->
+            val picture = android.widget.ImageView(context).apply {
+                scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                clipToOutline = true
+                outlineProvider = object : android.view.ViewOutlineProvider() {
+                    override fun getOutline(view: View, outline: android.graphics.Outline) {
+                        outline.setRoundRect(0, 0, view.width, view.height, dp(14).toFloat())
                     }
                 }
-
-                override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
+                setBackgroundColor(Color.argb(60, 128, 128, 128))
+                if (source == SOURCE_BROWSE) {
+                    setImageResource(android.R.drawable.ic_menu_gallery)
+                    scaleType = android.widget.ImageView.ScaleType.CENTER
+                } else {
+                    sourceThumbs[source]?.let { setImageBitmap(it) }
+                        ?: allWalls.firstOrNull { it.source == source }?.let { first ->
+                            io.execute {
+                                val thumb = bitmapOf(first, 160, 160) ?: return@execute
+                                sourceThumbs[source] = thumb
+                                post { setImageBitmap(thumb) }
+                            }
+                        }
+                }
             }
-        chips.addView(spinner, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            val words = LinearLayout(context).apply {
+                orientation = VERTICAL
+                addView(TextView(context).apply {
+                    text = title
+                    textSize = 15f
+                    setTextColor(Color.WHITE)
+                })
+                if (count >= 0) {
+                    addView(TextView(context).apply {
+                        text = context.resources.getQuantityString(R.plurals.wallpaper_style_count, count, count)
+                        textSize = 12f
+                        setTextColor(Color.argb(190, 255, 255, 255))
+                    })
+                }
+            }
+            val entry = LinearLayout(context).apply {
+                orientation = HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(10), dp(8), dp(16), dp(8))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(22).toFloat()
+                    setColor(if (source == filter) Color.argb(120, 120, 180, 255) else Color.argb(45, 128, 128, 128))
+                }
+                addView(picture, LayoutParams(dp(52), dp(52)))
+                addView(words, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(10) })
+                setOnClickListener {
+                    if (source == SOURCE_BROWSE) onBrowse()
+                    // The same source again goes back to all of them
+                    else applyFilter(if (source == filter) SOURCE_ALL else source)
+                }
+            }
+            chips.addView(entry, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { setMargins(dp(5), 0, dp(5), 0) })
+        }
     }
 
     /** Shows or hides the drop-down of wallpaper sources. */

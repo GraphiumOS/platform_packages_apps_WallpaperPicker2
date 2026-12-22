@@ -40,6 +40,10 @@
 
     <!-- Error message indicating the app could not successfully set an image as the device
          wallpaper. [CHAR LIMIT=100] -->
+    <plurals name="wallpaper_style_count">
+        <item quantity="one">%d wallpaper</item>
+        <item quantity="other">%d wallpapers</item>
+    </plurals>
     <string name="wallpaper_style_wallpaper">Wallpaper</string>
     <string name="wallpaper_style_clock">Clock</string>
     <string name="wallpaper_style_cocoon">Cocoon</string>

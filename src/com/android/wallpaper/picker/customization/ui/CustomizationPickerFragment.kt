@@ -1098,6 +1098,8 @@ class CustomizationPickerFragment :
             tag = "graphium_tabs"
         }
         var activeTab = 0
+        // The word of the open tab's row, null when the Wallpaper tab is the one that is open
+        var activeWord: String? = null
         var shownScreen = Screen.LOCK_SCREEN
         fun rows(): ViewGroup? =
             rootView.findViewById(
@@ -1129,15 +1131,18 @@ class CustomizationPickerFragment :
                 lock.sourcesVisible = if (activeTab == 0) !lock.sourcesVisible else true
                 home.sourcesVisible = lock.sourcesVisible
                 activeTab = 0
+                activeWord = null
             } else if (tab == activeTab) {
                 closeOption()
                 activeTab = 0
+                activeWord = null
                 lock.sourcesVisible = true
                 home.sourcesVisible = true
             } else {
                 lock.sourcesVisible = false
                 home.sourcesVisible = false
                 activeTab = tab
+                activeWord = word
                 if (optionOpen()) {
                     // The editor does not change from one option to another: the open one is put
                     // away first, and the next one is opened when that has finished
@@ -1210,33 +1215,34 @@ class CustomizationPickerFragment :
         rootView.findViewById<View>(R.id.preview_pager)?.visibility = View.GONE
         val startScreen = customizationPickerViewModel.selectedPreviewScreen.value
         show(startScreen)
-        // The clock is open from the start on the lock screen, once the editor has made its rows
-        if (startScreen == Screen.LOCK_SCREEN) {
-            var tries = 0
-            lateinit var openClock: Runnable
-            openClock = Runnable {
-                val clockRow = rootView.findViewById<ViewGroup>(R.id.lock_customization_option_container)
-                    ?.let { rows ->
-                        (0 until rows.childCount).map { rows.getChildAt(it) }.firstOrNull {
-                            it.findViewById<TextView>(R.id.option_entry_title)?.text?.toString()
-                                ?.lowercase()?.contains("clock") == true
-                        }
-                    }
-                val open =
-                    customizationPickerViewModel.customizationOptionsViewModel.selectedOption.value != null
-                if (open) return@Runnable
-                if (clockRow != null) {
-                    tabBuilder?.invoke(Screen.LOCK_SCREEN)
-                    // The tab is the second one
-                    (rootView.findViewWithTag<View>("graphium_tabs") as? ViewGroup)?.let { tabRow ->
-                        tabRow.getChildAt(1)?.performClick()
-                    }
-                }
-                // The row may not have been ready for a press: look again until the panel is open
-                if (tries++ < 20) rootView.postDelayed(openClock, 500)
+        // The Wallpaper tab is the one that is open at the start (the sources card under the slider).
+        // What is picked in a panel (a clock, a colour, a shortcut) is applied at once: the editor's
+        // own Apply is pressed when it has something to apply, and then the same tab is opened
+        // again, so the previews follow every pick and the panel stays.
+        var applying = false
+        lateinit var autoApply: Runnable
+        autoApply = Runnable {
+            val apply = rootView.findViewById<ApplyButton>(R.id.apply_button)
+            val open =
+                customizationPickerViewModel.customizationOptionsViewModel.selectedOption.value != null
+            if (!applying && open && apply != null && apply.isEnabled) {
+                applying = true
+                val word = activeWord
+                apply.performClick()
+                rootView.postDelayed(
+                    {
+                        lock.rerenderPreviews()
+                        home.rerenderPreviews()
+                        // The editor put the panel away when it applied: the same one again
+                        if (word != null) rowWith(word)?.performClick()
+                        applying = false
+                    },
+                    900,
+                )
             }
-            rootView.postDelayed(openClock, 300)
+            if (isAdded) rootView.postDelayed(autoApply, 500)
         }
+        rootView.postDelayed(autoApply, 1000)
 
         // The original rows are not shown, on either screen: the tabs press them instead. They get
         // no height (the editor changes their visibility, but not their size).
