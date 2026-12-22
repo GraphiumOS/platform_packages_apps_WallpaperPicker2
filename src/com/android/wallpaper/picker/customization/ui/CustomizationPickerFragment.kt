@@ -1143,10 +1143,15 @@ class CustomizationPickerFragment :
             }
             return null
         }
+        var internalBack = false
         fun optionOpen() =
             customizationPickerViewModel.customizationOptionsViewModel.selectedOption.value != null
         fun closeOption() {
-            if (optionOpen()) requireActivity().onBackPressedDispatcher.onBackPressed()
+            if (optionOpen()) {
+                internalBack = true
+                requireActivity().onBackPressedDispatcher.onBackPressed()
+                internalBack = false
+            }
         }
         fun paintTabs() {
             for (i in 0 until tabs.childCount) tabs.getChildAt(i).alpha = if (i == activeTab) 1f else 0.55f
@@ -1217,6 +1222,42 @@ class CustomizationPickerFragment :
             }
             step(0)
         }
+        /**
+         * Before leaving what is open (another tab, the other screen, the editor): something edited
+         * and not saved asks "keep editing" (saved now) or "discard" (put back as it was).
+         * [then] gets how long to wait until the editor has put the panel away.
+         */
+        fun confirmLeave(then: (Long) -> Unit) {
+            val apply = rootView.findViewById<ApplyButton>(R.id.apply_button)
+            if (apply == null || !apply.isEnabled || apply.visibility != View.VISIBLE) {
+                then(0L)
+                return
+            }
+            android.app.AlertDialog.Builder(ctx, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(R.string.wallpaper_style_unsaved_title)
+                .setMessage(R.string.wallpaper_style_unsaved_message)
+                .setPositiveButton(R.string.wallpaper_style_keep_editing) { _, _ ->
+                    applyIfEdited()
+                    openedWord = null
+                    then(1500L)
+                }
+                .setNegativeButton(R.string.wallpaper_style_discard) { _, _ ->
+                    lock.resetToCurrent()
+                    home.resetToCurrent()
+                    LockPreviewState.wallpaperChanged.value = false
+                    // The editor's own way of putting an edit back: back, then its discard
+                    if (optionOpen()) {
+                        internalBack = true
+                        requireActivity().onBackPressedDispatcher.onBackPressed()
+                        internalBack = false
+                        rootView.postDelayed({ pendingDiscard?.onDiscard?.invoke() }, 150)
+                    }
+                    openedWord = null
+                    then(1200L)
+                }
+                .setOnCancelListener { /* nothing changes */ }
+                .show()
+        }
         fun selectTab(tab: Int, word: String?) {
             if (word == null) {
                 // Photo: the file browser; the tab that is open stays
@@ -1224,46 +1265,49 @@ class CustomizationPickerFragment :
                 browsePicker.launch(arrayOf("image/*"))
                 return
             }
+            if (word == SWITCH_SCREEN) {
+                // The other screen: the lock screen's editor, or the home screen's
+                val other = if (shownScreen == Screen.LOCK_SCREEN) Screen.HOME_SCREEN else Screen.LOCK_SCREEN
+                confirmLeave { delay ->
+                    rootView.postDelayed(
+                        {
+                            openedWord = null
+                            openGeneration++
+                            closeOption()
+                            show(other)
+                            rootView.postDelayed({ ensureOpen() }, 700)
+                        },
+                        delay,
+                    )
+                }
+                return
+            }
             if (tab == activeTab) return
-            val goTo = {
+            confirmLeave { delay ->
                 activeTab = tab
                 activeWord = word
                 paintTabs()
-                ensureOpen()
+                if (delay == 0L) ensureOpen() else rootView.postDelayed({ ensureOpen() }, delay)
             }
-            val apply = rootView.findViewById<ApplyButton>(R.id.apply_button)
-            if (apply != null && apply.isEnabled && apply.visibility == View.VISIBLE) {
-                // Something is edited and not saved: keep it (saved now) or put it back as it was
-                android.app.AlertDialog.Builder(ctx, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                    .setTitle(R.string.wallpaper_style_unsaved_title)
-                    .setMessage(R.string.wallpaper_style_unsaved_message)
-                    .setPositiveButton(R.string.wallpaper_style_keep_editing) { _, _ ->
-                        applyIfEdited()
-                        // The editor puts the panel away by itself when it applies
-                        activeTab = tab
-                        activeWord = word
-                        openedWord = null
-                        paintTabs()
-                        rootView.postDelayed({ ensureOpen() }, 1500)
-                    }
-                    .setNegativeButton(R.string.wallpaper_style_discard) { _, _ ->
-                        lock.resetToCurrent()
-                        home.resetToCurrent()
-                        LockPreviewState.wallpaperChanged.value = false
-                        // The editor's own way of putting an edit back: back, then its discard
-                        if (optionOpen()) {
-                            requireActivity().onBackPressedDispatcher.onBackPressed()
-                            rootView.postDelayed({ pendingDiscard?.onDiscard?.invoke() }, 150)
-                        }
-                        openedWord = null
-                        rootView.postDelayed({ goTo() }, 1200)
-                    }
-                    .setOnCancelListener { /* the tab stays as it is */ }
-                    .show()
-                return
-            }
-            goTo()
         }
+        // The cross at the top left, and Back, leave the editor (with the same question when
+        // something is edited): the panels are not put away alone, as the tabs would stay lit
+        // over nothing. What the editor does itself (the way back after Apply) passes through.
+        requireActivity().onBackPressedDispatcher.addCallback(
+            viewLifecycleOwner,
+            object : androidx.activity.OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    val applying = SystemClock.uptimeMillis() - lastApplyAt < 3500
+                    if (internalBack || applying || !optionOpen()) {
+                        isEnabled = false
+                        requireActivity().onBackPressedDispatcher.onBackPressed()
+                        isEnabled = true
+                        return
+                    }
+                    confirmLeave { delay -> rootView.postDelayed({ requireActivity().finish() }, delay) }
+                }
+            },
+        )
         fun buildTabs(screen: Screen) {
             shownScreen = screen
             // The second tab (Clock, or Colors on the home screen) is the one open at the start
@@ -1276,6 +1320,7 @@ class CustomizationPickerFragment :
                         R.string.wallpaper_style_photo to null,
                         R.string.wallpaper_style_clock to "clock",
                         R.string.wallpaper_style_shortcuts to "shortcut",
+                        R.string.wallpaper_style_home_screen to SWITCH_SCREEN,
                     )
                 } else {
                     listOf(
@@ -1283,6 +1328,7 @@ class CustomizationPickerFragment :
                         R.string.wallpaper_style_colors to "color",
                         R.string.wallpaper_style_icons to "icon",
                         R.string.wallpaper_style_layout to "grid",
+                        R.string.wallpaper_style_lock_screen to SWITCH_SCREEN,
                     )
                 }
             items.forEachIndexed { i, (label, word) ->
@@ -1363,6 +1409,7 @@ class CustomizationPickerFragment :
 
         // The editor's Apply also sets the wallpapers the cards chose, and makes the previews again
         rootView.findViewById<ApplyButton>(R.id.apply_button)?.onBeforeClick = {
+            lastApplyAt = SystemClock.uptimeMillis()
             lock.applyWallpaper {}
             home.applyWallpaper {}
             lock.rerenderPreviews(1500)
@@ -1774,6 +1821,7 @@ class CustomizationPickerFragment :
 
     companion object {
         const val KEY_AFTER_ENTER_ANIMATION = "after_enter_animation"
+        private const val SWITCH_SCREEN = "__switch_screen"
         private const val ANIMATION_DURATION = 200
         private const val CLOCK_EDITOR_APPLICATION_RESULT = "IS_CLOCK_APPLIED_SUCCESS"
     }
