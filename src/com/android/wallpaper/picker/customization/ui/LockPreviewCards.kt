@@ -355,6 +355,18 @@ class LockPreviewCards(
         fun renderPreview() {
             if (!isLock) return
             clock.setImageDrawable(LockPreviewState.clock?.constantState?.newDrawable()?.mutate() ?: LockPreviewState.clock)
+            // The colour the clock was given, and its size (the small one is half as big)
+            val tint = LockPreviewState.clockColor
+            if (tint != null) clock.setColorFilter(tint, android.graphics.PorterDuff.Mode.SRC_ATOP) else clock.clearColorFilter()
+            (clock.layoutParams as? FrameLayout.LayoutParams)?.let { params ->
+                val w = frame.width.takeIf { it > 0 } ?: params.width
+                val side = (w * (if (LockPreviewState.clockLarge) 0.62f else 0.34f)).toInt()
+                if (params.width != side) {
+                    params.width = side
+                    params.height = side
+                    clock.layoutParams = params
+                }
+            }
             for ((view, icon) in listOf(left to LockPreviewState.leftShortcut, right to LockPreviewState.rightShortcut)) {
                 view.visibility = if (icon == null) View.INVISIBLE else View.VISIBLE
                 view.setImageDrawable(icon)

@@ -17,6 +17,7 @@
 package com.android.wallpaper.picker.customization.ui
 
 import android.graphics.drawable.Drawable
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * What the drawn lock screen on each wallpaper card shows besides the wallpaper: the picture of the
@@ -31,7 +32,22 @@ object LockPreviewState {
     var rightShortcut: Drawable? = null
         private set
 
+    /** The picked clock's colour (null: the wallpaper's), and whether it is the large one. */
+    var clockColor: Int? = null
+        private set
+    var clockLarge: Boolean = true
+        private set
+
+    /** A wallpaper other than the one in use has been slid to: there is something to apply. */
+    val wallpaperChanged = MutableStateFlow(false)
+
     private val listeners = ArrayList<Runnable>()
+
+    fun setClockLook(color: Int?, large: Boolean) {
+        clockColor = color
+        clockLarge = large
+        changed()
+    }
 
     fun setClock(drawable: Drawable?) {
         clock = drawable

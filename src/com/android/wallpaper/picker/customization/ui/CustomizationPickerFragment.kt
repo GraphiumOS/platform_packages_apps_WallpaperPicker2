@@ -1150,30 +1150,58 @@ class CustomizationPickerFragment :
         fun paintTabs() {
             for (i in 0 until tabs.childCount) tabs.getChildAt(i).alpha = if (i == activeTab) 1f else 0.55f
         }
+        // The row the editor has open, as far as the tabs know. The editor opens one panel at a time,
+        // and changing from one to another goes through closing: an edited panel is applied first
+        // (back would ask "keep editing / discard"), then the next is opened, step by step, until
+        // the panel shown is the one of the tab.
+        var openedWord: String? = null
+        var openGeneration = 0
+        var suppressReopen = false
+        fun applyIfEdited(): Boolean {
+            val apply = rootView.findViewById<ApplyButton>(R.id.apply_button)
+            if (apply != null && apply.isEnabled && apply.visibility == View.VISIBLE) {
+                suppressReopen = true
+                apply.performClick()
+                rootView.postDelayed({ suppressReopen = false }, 1600)
+                return true
+            }
+            return false
+        }
+        fun ensureOpen() {
+            val mine = ++openGeneration
+            fun step(tries: Int, verified: Boolean = false) {
+                if (!isAdded || mine != openGeneration || tries > 40) return
+                val word = activeWord ?: return
+                if (optionOpen()) {
+                    if (openedWord == word) {
+                        // Once more a moment later: an Apply may have been putting it away
+                        if (!verified) rootView.postDelayed({ step(tries + 1, true) }, 1000)
+                        return
+                    }
+                    // Another panel is open: it is put away first
+                    if (!applyIfEdited()) closeOption()
+                    openedWord = null
+                    rootView.postDelayed({ step(tries + 1) }, 600)
+                } else {
+                    rowWith(word)?.performClick()
+                    openedWord = word
+                    rootView.postDelayed({ step(tries + 1) }, 700)
+                }
+            }
+            step(0)
+        }
         fun selectTab(tab: Int, word: String?) {
             if (word == null) {
                 // Photo: the file browser; the tab that is open stays
                 browsingLock = shownScreen == Screen.LOCK_SCREEN
                 browsePicker.launch(arrayOf("image/*"))
                 return
-            } else if (tab == activeTab) {
-                // The same tab again keeps its panel (there is always one open)
-                return
-            } else {
-                sourcesWanted = false
-                activeTab = tab
-                activeWord = word
-                if (optionOpen()) {
-                    // The editor does not change from one option to another: the open one is put
-                    // away first, and the next one is opened when that has finished
-                    closeOption()
-                    rootView.postDelayed({ rowWith(word)?.performClick() }, 450)
-                } else {
-                    rowWith(word)?.performClick()
-                }
             }
-            applySources()
+            if (tab == activeTab) return
+            activeTab = tab
+            activeWord = word
             paintTabs()
+            ensureOpen()
         }
         fun buildTabs(screen: Screen) {
             shownScreen = screen
@@ -1240,32 +1268,15 @@ class CustomizationPickerFragment :
         show(startScreen)
         sourcesWanted = false
         // The panel of the first tab opens by itself once the editor has made its rows
-        var openTries = 0
-        lateinit var openDefault: Runnable
-        openDefault = Runnable {
-            if (!isAdded) return@Runnable
-            val word = activeWord
-            if (word != null && !optionOpen() && openTries++ < 20) {
-                rowWith(word)?.performClick()
-                rootView.postDelayed(openDefault, 500)
-            }
-        }
-        rootView.postDelayed(openDefault, 400)
+        rootView.postDelayed({ ensureOpen() }, 500)
         // Sliding to another wallpaper is a change to apply: the Apply button is lit
-        rootView.findViewById<ApplyButton>(R.id.apply_button)?.let { apply ->
-            lateinit var lit: Runnable
-            lit = Runnable {
-                if (lock.hasChange() || home.hasChange()) {
-                    apply.setApplyButtonState(ApplyButton.ApplyButtonState.APPLY_BUTTON_ENABLED)
-                }
-                if (isAdded) rootView.postDelayed(lit, 300)
-            }
-            rootView.postDelayed(lit, 1000)
+        lateinit var lit: Runnable
+        lit = Runnable {
+            LockPreviewState.wallpaperChanged.value = lock.hasChange() || home.hasChange()
+            if (isAdded) rootView.postDelayed(lit, 300)
         }
-        // The Wallpaper tab is the one that is open at the start (the sources card under the tabs).
-        // A pick in a panel (a clock, a colour, a shortcut) is shown in the previews as it is made,
-        // without applying: the editor's own Apply stays for the end. When the previews do not
-        // follow on their own, they are made again a moment after a touch in the panel.
+        rootView.postDelayed(lit, 600)
+
         rootView.findViewById<View>(R.id.apply_button)?.let { apply ->
             var wasEnabled = apply.isEnabled
             lateinit var watch: Runnable
@@ -1296,13 +1307,9 @@ class CustomizationPickerFragment :
             lock.rerenderPreviews(1500)
             home.rerenderPreviews(1500)
             // The editor puts the panel away when it applies: the open tab's panel comes back
-            rootView.postDelayed(
-                {
-                    val word = activeWord
-                    if (isAdded && word != null && !optionOpen()) rowWith(word)?.performClick()
-                },
-                1400,
-            )
+            if (!suppressReopen) {
+                rootView.postDelayed({ ensureOpen() }, 700)
+            }
         }
     }
 
