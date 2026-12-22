@@ -1081,18 +1081,21 @@ class CustomizationPickerFragment :
                 browsingLock = false
                 browsePicker.launch(arrayOf("image/*"))
             },
-            { surface ->
-                // The real home screen, as the original editor showed it, kept in step with the picks
-                com.android.wallpaper.picker.common.preview.ui.binder.WorkspacePreviewBinder.bind(
-                    surfaceView = surface,
-                    viewModel = customizationPickerViewModel,
-                    colorUpdateViewModel = colorUpdateViewModel,
-                    workspaceCallbackBinder = workspaceCallbackBinder,
-                    screen = Screen.HOME_SCREEN,
-                    deviceDisplayType = com.android.wallpaper.model.wallpaper.DeviceDisplayType.SINGLE,
-                    lifecycleOwner = viewLifecycleOwner,
-                    clockViewFactory = clockViewFactory,
-                )
+            { callback ->
+                // The real home screen is kept in step with the grid, icon and colour picks, as in
+                // the original editor (the callback is how the launcher is told)
+                if (callback == null) {
+                    workspaceCallbackBinder.unbind()
+                } else {
+                    workspaceCallbackBinder.bind(
+                        workspaceCallback = callback,
+                        viewModel = customizationPickerViewModel.customizationOptionsViewModel,
+                        colorUpdateViewModel = colorUpdateViewModel,
+                        screen = Screen.HOME_SCREEN,
+                        clockViewFactory = clockViewFactory,
+                        lifecycleOwner = viewLifecycleOwner,
+                    )
+                }
             },
         )
         lockCards = lock

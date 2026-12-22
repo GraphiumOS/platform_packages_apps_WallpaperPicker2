@@ -73,7 +73,7 @@ class LockPreviewCards(
      * Home screen only: binds a surface to the real launcher preview (the same one the original
      * editor used, kept in step with the grid, icon shape and colours as they are picked).
      */
-    private val bindLive: ((SurfaceView) -> Unit)? = null,
+    private val bindLive: ((Message?) -> Unit)? = null,
 ) : LinearLayout(context) {
 
     private class Wall(
@@ -640,6 +640,52 @@ class LockPreviewCards(
 
     private val cards = RecyclerView(context)
     private val live = SurfaceView(context)
+    private val liveToken = android.os.Binder()
+    private var liveCallback: Message? = null
+    private var liveAlive = false
+    private var liveWidth = 0
+    private var liveHeight = 0
+    private var liveGeneration = 0
+
+    private fun renderLive(w: Int, h: Int) {
+        if (liveAlive || !previewUtils.supportsPreview()) return
+        liveAlive = true
+        liveWidth = w
+        liveHeight = h
+        val mine = ++liveGeneration
+        val extras = bundleOf(
+            SurfaceViewUtils.KEY_VIEW_WIDTH to w,
+            SurfaceViewUtils.KEY_VIEW_HEIGHT to h,
+        )
+        extras.putBinder(SurfaceViewUtils.KEY_HOST_TOKEN, liveToken)
+        live.display?.let { extras.putInt(SurfaceViewUtils.KEY_DISPLAY_ID, it.displayId) }
+        previewUtils.renderPreview(
+            SurfaceViewUtils.createSurfaceViewRequest(live, extras),
+            object : PreviewUtils.WorkspacePreviewCallback {
+                override fun onPreviewRendered(resultBundle: Bundle?) {
+                    if (resultBundle == null) return
+                    val surfacePackage = SurfaceViewUtils.getSurfacePackage(resultBundle)
+                    if (!liveAlive || mine != liveGeneration) {
+                        surfacePackage?.release()
+                        previewUtils.cleanUp(SurfaceViewUtils.getCallback(resultBundle))
+                        return
+                    }
+                    surfacePackage?.let { live.setChildSurfacePackage(it) }
+                    liveCallback = SurfaceViewUtils.getCallback(resultBundle)
+                    // The editor now keeps it in step with the grid, icon and colour picks
+                    bindLive?.invoke(liveCallback)
+                }
+            },
+        )
+    }
+
+    private fun releaseLive() {
+        liveAlive = false
+        liveGeneration++
+        bindLive?.invoke(null)
+        previewUtils.cleanUp(liveCallback)
+        liveCallback = null
+    }
     private var scrolling = false
 
     /** A clock or a shortcut was picked: the cards in view show it. */
@@ -684,11 +730,26 @@ class LockPreviewCards(
         val body = FrameLayout(context)
         body.addView(cards, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         bindLive?.let { bind ->
-            live.setZOrderMediaOverlay(true)
+            // Over the window and see-through, so the card's wallpaper shows under the home screen
+            live.setZOrderOnTop(true)
+            live.holder.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
             live.cornerRadius = dp(CORNER_RADIUS).toFloat()
             live.visibility = View.INVISIBLE
             body.addView(live, FrameLayout.LayoutParams(0, 0, Gravity.CENTER))
-            bind(live)
+            live.holder.addCallback(
+                object : SurfaceHolder.Callback {
+                    override fun surfaceCreated(holder: SurfaceHolder) {}
+
+                    // The size is known here, so the preview is made for exactly this size
+                    override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, ht: Int) {
+                        if (w <= 0 || ht <= 0) return
+                        if (liveAlive && (w != liveWidth || ht != liveHeight)) releaseLive()
+                        renderLive(w, ht)
+                    }
+
+                    override fun surfaceDestroyed(holder: SurfaceHolder) = releaseLive()
+                }
+            )
         }
         addView(body, LayoutParams(MATCH_PARENT, 0, 1f))
         cardsReady = true
