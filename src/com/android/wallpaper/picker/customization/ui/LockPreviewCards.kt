@@ -219,7 +219,7 @@ class LockPreviewCards(
         private val pillName = TextView(frame.context)
         private val pillPause = TextView(frame.context)
         private val pill = LinearLayout(frame.context)
-        private val dock = LinearLayout(frame.context)
+        private val home = FrameLayout(frame.context)
 
         init {
             val radius = dp(CORNER_RADIUS).toFloat()
@@ -278,19 +278,8 @@ class LockPreviewCards(
                     )
                 }
             } else {
-                // The home screen: the date and a dock of four
-                frame.addView(date, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-                dock.orientation = LinearLayout.HORIZONTAL
-                dock.gravity = Gravity.CENTER
-                for (i in 0 until 4) {
-                    dock.addView(View(frame.context).apply {
-                        background = GradientDrawable().apply {
-                            shape = GradientDrawable.OVAL
-                            setColor(Color.argb(150, 255, 255, 255))
-                        }
-                    })
-                }
-                frame.addView(dock, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
+                // The home screen: the date, the grid of icons and a dock; made in layoutHome
+                frame.addView(home, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             }
             frame.addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ -> sizeOverlay(r - l, b - t) }
         }
@@ -328,15 +317,72 @@ class LockPreviewCards(
                 pillName.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, w * 0.034f)
                 pillPause.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, w * 0.035f)
             } else {
-                (date.layoutParams as FrameLayout.LayoutParams).topMargin = (h * 0.12f).toInt()
-                val size = (w * 0.15f).toInt()
-                dock.setPadding(0, 0, 0, (h * 0.04f).toInt())
-                for (i in 0 until dock.childCount) {
-                    dock.getChildAt(i).layoutParams = LinearLayout.LayoutParams(size, size).apply {
-                        marginStart = (w * 0.03f).toInt()
-                        marginEnd = (w * 0.03f).toInt()
-                    }
+                layoutHome(w, h)
+            }
+        }
+
+        /** The home screen as the launcher draws it: the date, a grid of icons, the dock. */
+        private fun layoutHome(w: Int, h: Int) {
+            if (isLock || w <= 0 || h <= 0) return
+            home.removeAllViews()
+            val columns = LockPreviewState.gridColumns
+            val rows = LockPreviewState.gridRows
+            val round = LockPreviewState.iconRoundness
+            fun icon(size: Int, x: Int, y: Int, color: Int) {
+                val view = View(frame.context)
+                view.background = GradientDrawable().apply {
+                    cornerRadius = size * round
+                    setColor(color)
                 }
+                home.addView(view, FrameLayout.LayoutParams(size, size).apply {
+                    leftMargin = x
+                    topMargin = y
+                })
+            }
+            // The date, in a pill, at the top
+            val pill = TextView(frame.context).apply {
+                text = date.text
+                setTextColor(Color.WHITE)
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, w * 0.05f)
+                gravity = Gravity.CENTER
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(40).toFloat()
+                    setColor(Color.argb(200, 20, 20, 24))
+                }
+                setPadding((w * 0.06f).toInt(), (w * 0.03f).toInt(), (w * 0.06f).toInt(), (w * 0.03f).toInt())
+            }
+            home.addView(pill, FrameLayout.LayoutParams(w - (w * 0.1f).toInt(), WRAP_CONTENT).apply {
+                leftMargin = (w * 0.05f).toInt()
+                topMargin = (h * 0.07f).toInt()
+            })
+            // The grid fills the middle: each cell is as wide as the card over the columns
+            val cell = w / columns
+            val size = (cell * 0.62f).toInt()
+            val top = (h * 0.17f).toInt()
+            val rowHeight = ((h * 0.64f) / rows).toInt().coerceAtLeast(size)
+            val tint = Color.argb(235, 228, 232, 255)
+            for (r in 0 until rows) {
+                for (c in 0 until columns) {
+                    // A few places stay empty, as on a real home screen
+                    if (r * columns + c >= rows * columns - columns / 2 && r == rows - 1) continue
+                    icon(size, c * cell + (cell - size) / 2, top + r * rowHeight, tint)
+                }
+            }
+            // The dock: four icons on a bar at the bottom
+            val barHeight = (size * 1.4f).toInt()
+            val bar = View(frame.context).apply {
+                background = GradientDrawable().apply {
+                    cornerRadius = barHeight / 2f
+                    setColor(Color.argb(110, 255, 255, 255))
+                }
+            }
+            home.addView(bar, FrameLayout.LayoutParams(w - (w * 0.08f).toInt(), barHeight).apply {
+                leftMargin = (w * 0.04f).toInt()
+                topMargin = h - barHeight - (h * 0.03f).toInt()
+            })
+            val dockCell = (w - w * 0.08f).toInt() / 4
+            for (c in 0 until 4) {
+                icon(size, (w * 0.04f).toInt() + c * dockCell + (dockCell - size) / 2, h - barHeight - (h * 0.03f).toInt() + (barHeight - size) / 2, tint)
             }
         }
 
@@ -395,7 +441,10 @@ class LockPreviewCards(
 
         /** The clock and shortcuts as they are picked now. */
         fun renderPreview() {
-            if (!isLock) return
+            if (!isLock) {
+                layoutHome(frame.width, frame.height)
+                return
+            }
             clock.setImageDrawable(LockPreviewState.clock?.constantState?.newDrawable()?.mutate() ?: LockPreviewState.clock)
             // The colour the clock was given
             val tint = LockPreviewState.clockColor

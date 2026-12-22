@@ -56,6 +56,7 @@
     <string name="wallpaper_style_icons">Icons</string>
     <string name="wallpaper_style_colors">Colors</string>
     <string name="wallpaper_style_grid">Grid</string>
+    <string name="wallpaper_style_layout">Layout</string>
     <string name="wallpaper_style_notifications">Notifications</string>
     <string name="wallpaper_style_more">More</string>
     <string name="wallpaper_style_cocoon_off">Off</string>

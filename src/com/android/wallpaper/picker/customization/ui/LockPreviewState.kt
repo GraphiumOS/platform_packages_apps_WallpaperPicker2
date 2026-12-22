@@ -43,6 +43,25 @@ object LockPreviewState {
 
     private val listeners = ArrayList<Runnable>()
 
+    /** The home screen: columns and rows of the grid, and how round the icons are (0 to 0.5). */
+    var gridColumns: Int = 4
+        private set
+    var gridRows: Int = 5
+        private set
+    var iconRoundness: Float = 0.5f
+        private set
+
+    fun setGrid(columns: Int, rows: Int) {
+        gridColumns = columns.coerceIn(3, 7)
+        gridRows = rows.coerceIn(3, 8)
+        changed()
+    }
+
+    fun setIconRoundness(value: Float) {
+        iconRoundness = value
+        changed()
+    }
+
     fun setClockLook(color: Int?, large: Boolean) {
         clockColor = color
         clockLarge = large

@@ -1282,7 +1282,7 @@ class CustomizationPickerFragment :
                         R.string.wallpaper_style_photo to null,
                         R.string.wallpaper_style_colors to "color",
                         R.string.wallpaper_style_icons to "icon",
-                        R.string.wallpaper_style_grid to "grid",
+                        R.string.wallpaper_style_layout to "grid",
                     )
                 }
             items.forEachIndexed { i, (label, word) ->
