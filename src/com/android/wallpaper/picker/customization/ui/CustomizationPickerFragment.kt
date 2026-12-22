@@ -1085,8 +1085,9 @@ class CustomizationPickerFragment :
         var tabsView: View? = null
         var tabBuilder: ((Screen) -> Unit)? = null
         fun show(screen: Screen) {
-            lock.visibility = if (screen == Screen.LOCK_SCREEN) View.VISIBLE else View.INVISIBLE
-            home.visibility = if (screen == Screen.HOME_SCREEN) View.VISIBLE else View.INVISIBLE
+            // The one not shown is gone, so that its previews are given back and cannot show through
+            lock.visibility = if (screen == Screen.LOCK_SCREEN) View.VISIBLE else View.GONE
+            home.visibility = if (screen == Screen.HOME_SCREEN) View.VISIBLE else View.GONE
             pills.forEachIndexed { i, pill ->
                 val on = (i == 0) == (screen == Screen.LOCK_SCREEN)
                 pill.alpha = if (on) 1f else 0.55f
