@@ -1082,10 +1082,18 @@ class CustomizationPickerFragment :
         // Only one mode: the lock screen, or the home screen (when the editor is opened from the
         // launcher). There is no switch between them. The tabs are made below.
         var tabBuilder: ((Screen) -> Unit)? = null
+        var shownNow = Screen.LOCK_SCREEN
+        var sourcesWanted = true
+        fun applySources() {
+            lock.sourcesView.visibility = if (sourcesWanted && shownNow == Screen.LOCK_SCREEN) View.VISIBLE else View.GONE
+            home.sourcesView.visibility = if (sourcesWanted && shownNow == Screen.HOME_SCREEN) View.VISIBLE else View.GONE
+        }
         fun show(screen: Screen) {
             // The one not shown is gone, so that its previews are given back and cannot show through
             lock.visibility = if (screen == Screen.LOCK_SCREEN) View.VISIBLE else View.GONE
             home.visibility = if (screen == Screen.HOME_SCREEN) View.VISIBLE else View.GONE
+            shownNow = screen
+            applySources()
             tabBuilder?.invoke(screen)
             customizationPickerViewModel.selectPreviewScreen(screen)
         }
@@ -1097,6 +1105,10 @@ class CustomizationPickerFragment :
             orientation = LinearLayout.HORIZONTAL
             tag = "graphium_tabs"
         }
+        // The card of sources, under the tabs, for the screen shown
+        val sourcesHolder = FrameLayout(ctx)
+        sourcesHolder.addView(lock.sourcesView, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        sourcesHolder.addView(home.sourcesView, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         var activeTab = 0
         // The word of the open tab's row, null when the Wallpaper tab is the one that is open
         var activeWord: String? = null
@@ -1128,19 +1140,16 @@ class CustomizationPickerFragment :
             if (word == null) {
                 closeOption()
                 // Wallpaper again hides or shows the sources
-                lock.sourcesVisible = if (activeTab == 0) !lock.sourcesVisible else true
-                home.sourcesVisible = lock.sourcesVisible
+                sourcesWanted = if (activeTab == 0) !sourcesWanted else true
                 activeTab = 0
                 activeWord = null
             } else if (tab == activeTab) {
                 closeOption()
                 activeTab = 0
                 activeWord = null
-                lock.sourcesVisible = true
-                home.sourcesVisible = true
+                sourcesWanted = true
             } else {
-                lock.sourcesVisible = false
-                home.sourcesVisible = false
+                sourcesWanted = false
                 activeTab = tab
                 activeWord = word
                 if (optionOpen()) {
@@ -1152,6 +1161,7 @@ class CustomizationPickerFragment :
                     rowWith(word)?.performClick()
                 }
             }
+            applySources()
             paintTabs()
         }
         fun buildTabs(screen: Screen) {
@@ -1202,6 +1212,7 @@ class CustomizationPickerFragment :
             isClickable = true
             addView(stack, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
             addView(tabs, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { setMargins(0, dp(6), 0, dp(6)) })
+            addView(sourcesHolder, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(0, 0, 0, dp(24)) })
         }
         // It covers the original pager, in the colour of the page
         ColorUpdateBinder.bind(

@@ -478,7 +478,6 @@ class LockPreviewCards(
             cards.post { arrange() }
         }
         addView(cards, LayoutParams(MATCH_PARENT, 0, 1f))
-        addView(chipScroll, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(0, dp(6), 0, dp(4)) })
         cardsReady = true
         collectWalls()
         buildChips()
@@ -557,6 +556,9 @@ class LockPreviewCards(
     }
 
     /** Shows or hides the card of wallpaper sources. */
+    /** The card of sources: the editor puts it under its tabs. */
+    val sourcesView: View get() = chipScroll
+
     var sourcesVisible: Boolean
         get() = chipScroll.visibility == VISIBLE
         set(value) {
