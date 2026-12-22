@@ -236,7 +236,7 @@ class LockPreviewCards(
                     // The size is known here; asking before it would render a preview of no size
                     override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, ht: Int) {
                         // A preview made for another size is made again, so it fits the card
-                        if (alive && (w != renderedWidth || ht != renderedHeight)) releasePreview()
+                        if (alive && (w != renderedWidth || ht != renderedHeight)) refreshPreview()
                         renderPreview()
                     }
 
@@ -298,6 +298,17 @@ class LockPreviewCards(
                     }
                 },
             )
+        }
+
+        /**
+         * Makes the preview again without taking the old one away first: the old picture stays
+         * until the new one arrives, and it is replaced by it (no blank in between).
+         */
+        fun refreshPreview() {
+            alive = false
+            generation++
+            callback = null
+            renderPreview()
         }
 
         fun releasePreview() {
@@ -589,8 +600,7 @@ class LockPreviewCards(
             {
                 for (i in 0 until cards.childCount) {
                     (cards.getChildViewHolder(cards.getChildAt(i)) as? CardHolder)?.let {
-                        it.releasePreview()
-                        it.renderPreview()
+                        it.refreshPreview()
                     }
                 }
             },
