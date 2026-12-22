@@ -377,9 +377,12 @@ class ScreenStyleActivity : Activity() {
         var colors: WallpaperColors? = null
         var callback: Message? = null
         var alive = false
+        private var generation = 0
 
         init {
             workspaceSurface.setZOrderMediaOverlay(true)
+            wallpaperSurface.cornerRadius = dp(28).toFloat()
+            workspaceSurface.cornerRadius = dp(28).toFloat()
             frame.addView(wallpaperSurface, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             frame.addView(workspaceSurface, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             wallpaperSurface.holder.addCallback(
@@ -423,8 +426,10 @@ class ScreenStyleActivity : Activity() {
         }
 
         fun renderPreview() {
-            if (!previewUtils.supportsPreview() || !workspaceSurface.holder.surface.isValid) return
+            // The preview is asked for once the wallpaper is known, so it has its colours
+            if (bitmap == null || !previewUtils.supportsPreview() || !workspaceSurface.holder.surface.isValid) return
             alive = true
+            val mine = ++generation
             val frameSize = workspaceSurface.holder.surfaceFrame
             val extras = bundleOf(
                 SurfaceViewUtils.KEY_VIEW_WIDTH to frameSize.width(),
@@ -438,8 +443,8 @@ class ScreenStyleActivity : Activity() {
                     override fun onPreviewRendered(resultBundle: Bundle?) {
                         if (resultBundle == null) return
                         val surfacePackage = SurfaceViewUtils.getSurfacePackage(resultBundle)
-                        if (!alive) {
-                            // The card was recycled meanwhile: hand the preview back at once.
+                        if (!alive || mine != generation) {
+                            // The card was recycled or asked again meanwhile: hand the preview back at once.
                             surfacePackage?.release()
                             previewUtils.cleanUp(SurfaceViewUtils.getCallback(resultBundle))
                             return
@@ -453,6 +458,7 @@ class ScreenStyleActivity : Activity() {
 
         fun releasePreview() {
             alive = false
+            generation++
             previewUtils.cleanUp(callback)
             callback = null
         }
@@ -486,6 +492,7 @@ class ScreenStyleActivity : Activity() {
             holder.bitmap = cache.get(wall.key)
             holder.colors = holder.bitmap?.let { WallpaperColors.fromBitmap(it) }
             holder.drawWallpaper()
+            holder.renderPreview()
             if (holder.bitmap == null) {
                 io.execute {
                     val loaded = bitmapOf(wall, width, height) ?: return@execute
@@ -495,8 +502,6 @@ class ScreenStyleActivity : Activity() {
                             holder.bitmap = loaded
                             holder.colors = WallpaperColors.fromBitmap(loaded)
                             holder.drawWallpaper()
-                            // The preview is asked for again with the colours of this wallpaper
-                            holder.releasePreview()
                             holder.renderPreview()
                         }
                     }
