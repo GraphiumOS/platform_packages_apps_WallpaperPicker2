@@ -168,7 +168,6 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
                 override fun onScrollStateChanged(rv: RecyclerView, newState: Int) {
                     if (newState == RecyclerView.SCROLL_STATE_IDLE) {
                         pendingWall = walls.getOrNull(centerPosition())
-                        refreshSlots()
                     }
                 }
             }
@@ -182,22 +181,9 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
                     cards.scrollToPosition(centerPosition().coerceAtLeast(0))
                 }
             }
-            cards.post {
-                arrange()
-                layoutSlots()
-                refreshSlots()
-            }
+            cards.post { arrange() }
         }
-        // The row of wallpapers, with the three fixed previews above it
-        val stage = FrameLayout(this)
-        stage.clipChildren = false
-        stage.addView(cards, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        for (i in 0 until 3) {
-            val surface = SurfaceView(this)
-            stage.addView(surface, FrameLayout.LayoutParams(0, 0, Gravity.CENTER))
-            slots.add(LivePreview(surface))
-        }
-        root.addView(stage, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        root.addView(cards, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
 
         // The extra row: where the wallpapers come from
         filters = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -321,11 +307,13 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
         sheetLayer.postDelayed(
             {
                 closeSheet()
-                slots.forEach {
-                    it.release()
-                    it.key = null
+                // The previews are made again, with what was just applied
+                for (i in 0 until cards.childCount) {
+                    (cards.getChildViewHolder(cards.getChildAt(i)) as? CardHolder)?.let {
+                        it.releasePreview()
+                        it.renderPreview()
+                    }
                 }
-                refreshSlots()
             },
             1200,
         )
@@ -423,10 +411,7 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
         if (::cards.isInitialized) {
             cards.adapter?.notifyDataSetChanged()
             cards.scrollToPosition(0)
-            cards.post {
-                arrange()
-                refreshSlots()
-            }
+            cards.post { arrange() }
             buildFilters()
         }
     }
@@ -527,24 +512,36 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
         cards.adapter?.notifyDataSetChanged()
         cards.post {
             cards.smoothScrollToPosition(1)
-            cards.post {
-                arrange()
-                refreshSlots()
-            }
+            cards.post { arrange() }
         }
     }
 
     // ---- The cards ------------------------------------------------------------------------
 
-    /** One card: only the wallpaper. The previews do not move with it; they are above the row. */
+    /**
+     * One card: the wallpaper on one surface and the screen's preview on another above it. The
+     * preview moves with the card. The cards in view and the ones about to slide in have a live
+     * preview, so a new card is ready before it arrives; the others give theirs back.
+     */
     private inner class CardHolder(item: FrameLayout, val frame: FrameLayout) : RecyclerView.ViewHolder(item) {
         val wallpaperSurface = SurfaceView(frame.context)
+        val workspaceSurface = SurfaceView(frame.context)
         var key: String? = null
         var bitmap: Bitmap? = null
+        var colors: WallpaperColors? = null
+        private var callback: Message? = null
+        private var alive = false
+        private var generation = 0
+        // All the surfaces of this window share one host token, and the lock screen keeps only
+        // one preview for a token: each card has a token of its own.
+        private val token = android.os.Binder()
 
         init {
+            workspaceSurface.setZOrderMediaOverlay(true)
             wallpaperSurface.cornerRadius = dp(CORNER_RADIUS).toFloat()
+            workspaceSurface.cornerRadius = dp(CORNER_RADIUS).toFloat()
             frame.addView(wallpaperSurface, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            frame.addView(workspaceSurface, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             wallpaperSurface.holder.addCallback(
                 object : SurfaceHolder.Callback {
                     override fun surfaceCreated(holder: SurfaceHolder) = drawWallpaper()
@@ -552,6 +549,16 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
                     override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, ht: Int) = drawWallpaper()
 
                     override fun surfaceDestroyed(holder: SurfaceHolder) {}
+                }
+            )
+            workspaceSurface.holder.addCallback(
+                object : SurfaceHolder.Callback {
+                    override fun surfaceCreated(holder: SurfaceHolder) {}
+
+                    // The size is known here; asking before it would render a preview of no size
+                    override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, ht: Int) = renderPreview()
+
+                    override fun surfaceDestroyed(holder: SurfaceHolder) = releasePreview()
                 }
             )
         }
@@ -575,80 +582,47 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
                 holder.unlockCanvasAndPost(canvas)
             }
         }
-    }
 
-    /**
-     * A live preview of the screen, above the row of cards and fixed in place: one for the card in
-     * the middle, one for the one before it and one for the one after. Only the wallpaper under
-     * them scrolls; a preview is made again, with the colours of its wallpaper, when the card
-     * under it changes.
-     */
-    private inner class LivePreview(val surface: SurfaceView) {
-        var key: String? = null
-        var colors: WallpaperColors? = null
-        private var callback: Message? = null
-        private var alive = false
-        private var generation = 0
-        private val token = android.os.Binder()
-
-        init {
-            surface.setZOrderMediaOverlay(true)
-            surface.cornerRadius = dp(CORNER_RADIUS).toFloat()
-            surface.holder.addCallback(
-                object : SurfaceHolder.Callback {
-                    override fun surfaceCreated(holder: SurfaceHolder) {}
-
-                    // The size is known here; asking before it would render a preview of no size
-                    override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, ht: Int) = render()
-
-                    override fun surfaceDestroyed(holder: SurfaceHolder) = release()
-                }
-            )
-        }
-
-        fun render() {
-            if (alive || key == null || colors == null || !previewUtils.supportsPreview()) return
-            if (!surface.holder.surface.isValid || surface.holder.surfaceFrame.isEmpty) return
+        fun renderPreview() {
+            // Asked for once the wallpaper is known (for its colours) and the surface has a size
+            if (alive || colors == null || !previewUtils.supportsPreview()) return
+            if (!workspaceSurface.holder.surface.isValid || workspaceSurface.holder.surfaceFrame.isEmpty) return
             alive = true
             val mine = ++generation
-            val frameSize = surface.holder.surfaceFrame
+            val frameSize = workspaceSurface.holder.surfaceFrame
             val extras = bundleOf(
                 SurfaceViewUtils.KEY_VIEW_WIDTH to frameSize.width(),
                 SurfaceViewUtils.KEY_VIEW_HEIGHT to frameSize.height(),
             )
             extras.putParcelable(SurfaceViewUtils.KEY_WALLPAPER_COLORS, colors)
-            // All the surfaces of this window share one host token, and the lock screen keeps only
-            // one preview for a token: each preview has a token of its own.
             extras.putBinder(SurfaceViewUtils.KEY_HOST_TOKEN, token)
-            surface.display?.let { extras.putInt(SurfaceViewUtils.KEY_DISPLAY_ID, it.displayId) }
+            workspaceSurface.display?.let { extras.putInt(SurfaceViewUtils.KEY_DISPLAY_ID, it.displayId) }
             previewUtils.renderPreview(
-                SurfaceViewUtils.createSurfaceViewRequest(surface, extras),
+                SurfaceViewUtils.createSurfaceViewRequest(workspaceSurface, extras),
                 object : PreviewUtils.WorkspacePreviewCallback {
                     override fun onPreviewRendered(resultBundle: Bundle?) {
                         if (resultBundle == null) return
                         val surfacePackage = SurfaceViewUtils.getSurfacePackage(resultBundle)
                         if (!alive || mine != generation) {
-                            // Asked again or released meanwhile: hand the preview back at once.
+                            // Recycled or asked again meanwhile: hand the preview back at once.
                             surfacePackage?.release()
                             previewUtils.cleanUp(SurfaceViewUtils.getCallback(resultBundle))
                             return
                         }
-                        surfacePackage?.let { surface.setChildSurfacePackage(it) }
+                        surfacePackage?.let { workspaceSurface.setChildSurfacePackage(it) }
                         callback = SurfaceViewUtils.getCallback(resultBundle)
                     }
                 },
             )
         }
 
-        fun release() {
+        fun releasePreview() {
             alive = false
             generation++
             previewUtils.cleanUp(callback)
             callback = null
         }
     }
-
-    private val slots = ArrayList<LivePreview>()
 
     private fun cardSize(): Pair<Int, Int> {
         val metrics = resources.displayMetrics
@@ -661,41 +635,6 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
             width = (height / aspect).toInt()
         }
         return width to height
-    }
-
-    /** Puts the three previews in their places: the middle, and one step to each side. */
-    private fun layoutSlots() {
-        if (cards.width == 0 || slots.isEmpty()) return
-        val (width, height) = cardSize()
-        slots.forEachIndexed { index, slot ->
-            val step = index - 1
-            slot.surface.layoutParams = FrameLayout.LayoutParams(width, height, Gravity.CENTER)
-            slot.surface.translationX = step * itemWidth(cards.width).toFloat()
-            val scale = 1f - SIDE_SHRINK * abs(step)
-            slot.surface.scaleX = scale
-            slot.surface.scaleY = scale
-        }
-    }
-
-    /** Gives each preview the wallpaper that is now under it. */
-    private fun refreshSlots() {
-        val middle = centerPosition().let { if (it == RecyclerView.NO_POSITION) 0 else it }
-        slots.forEachIndexed { index, slot ->
-            val wall = walls.getOrNull(middle + index - 1)
-            if (wall == null) {
-                slot.surface.visibility = View.INVISIBLE
-                slot.key = null
-                return@forEachIndexed
-            }
-            slot.surface.visibility = View.VISIBLE
-            val colors = cache.get(wall.key)?.let { WallpaperColors.fromBitmap(it) }
-            if (slot.key != wall.key || (slot.colors == null && colors != null)) {
-                slot.release()
-                slot.key = wall.key
-                slot.colors = colors
-                slot.render()
-            }
-        }
     }
 
     private inner class CardAdapter : RecyclerView.Adapter<CardHolder>() {
@@ -716,7 +655,9 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
             holder.frame.layoutParams = FrameLayout.LayoutParams(width, height, Gravity.CENTER)
             holder.key = wall.key
             holder.bitmap = cache.get(wall.key)
+            holder.colors = holder.bitmap?.let { WallpaperColors.fromBitmap(it) }
             holder.drawWallpaper()
+            holder.renderPreview()
             if (holder.bitmap == null) {
                 io.execute {
                     val loaded = bitmapOf(wall, width, height) ?: return@execute
@@ -724,17 +665,20 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
                     runOnUiThread {
                         if (holder.key == wall.key) {
                             holder.bitmap = loaded
+                            holder.colors = WallpaperColors.fromBitmap(loaded)
                             holder.drawWallpaper()
+                            holder.renderPreview()
                         }
-                        // A preview waiting for this wallpaper's colours can be made now
-                        refreshSlots()
                     }
                 }
             }
         }
 
         override fun onViewRecycled(holder: CardHolder) {
+            // Gives the preview back to SystemUI or the launcher
+            holder.releasePreview()
             holder.bitmap = null
+            holder.colors = null
             holder.key = null
         }
     }
@@ -753,6 +697,10 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
             child.pivotY = child.height / 2f
             child.scaleX = scale
             child.scaleY = scale
+            // The centre card, the ones beside it and the one about to slide in have a live
+            // preview; a card further away gives its preview back.
+            (cards.getChildViewHolder(child) as? CardHolder)?.workspaceSurface?.visibility =
+                if (distance <= LIVE_DISTANCE) View.VISIBLE else View.INVISIBLE
         }
     }
 
@@ -852,6 +800,8 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
         private const val CARD_MARGIN = 16
         private const val CARD_HEIGHT = 0.96f
         private const val SIDE_SHRINK = 0.1f
+        /** How many card widths away a card still has its preview ready (centre, 1 and 2 aside). */
+        private const val LIVE_DISTANCE = 2.2f
         /** The corner radius of a card, in dp. */
         private const val CORNER_RADIUS = 48
         /** How much of the screen's height the bottom sheet takes. */
