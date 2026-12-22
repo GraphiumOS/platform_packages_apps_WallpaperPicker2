@@ -19,7 +19,6 @@ package com.android.wallpaper.picker.customization.ui
 import android.graphics.drawable.ColorDrawable
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
-import com.google.android.material.color.MaterialColors
 import dagger.hilt.android.AndroidEntryPoint
 import android.app.WallpaperColors
 import android.app.WallpaperManager
@@ -117,7 +116,10 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity() {
         collectWalls()
 
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val surface = MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurfaceContainer, Color.BLACK)
+        val night =
+            (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val surface = getColor(if (night) android.R.color.system_neutral1_900 else android.R.color.system_neutral1_50)
         root.setBackgroundColor(surface)
         root.setOnApplyWindowInsetsListener { view, insets ->
             val bars = insets.getInsets(WindowInsets.Type.systemBars())
@@ -717,6 +719,10 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity() {
 
     // ---- Small helpers ----------------------------------------------------------------------
 
+    private fun night() =
+        (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
     private fun attr(id: Int): Int {
@@ -729,7 +735,7 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity() {
         TextView(this).apply {
             text = value
             textSize = size
-            setTextColor(MaterialColors.getColor(this@ScreenStyleActivity, com.google.android.material.R.attr.colorOnSurface, Color.WHITE))
+            setTextColor(attr(android.R.attr.textColorPrimary))
         }
 
     private fun pill(label: String, filled: Boolean, onClick: () -> Unit): TextView =
@@ -739,9 +745,9 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity() {
             background =
                 GradientDrawable().apply {
                     cornerRadius = dp(24).toFloat()
-                    setColor(if (filled) MaterialColors.getColor(this@ScreenStyleActivity, com.google.android.material.R.attr.colorPrimary, Color.WHITE) else Color.argb(32, 128, 128, 128))
+                    setColor(if (filled) getColor(if (night()) android.R.color.system_accent1_200 else android.R.color.system_accent1_600) else Color.argb(32, 128, 128, 128))
                 }
-            if (filled) setTextColor(MaterialColors.getColor(this@ScreenStyleActivity, com.google.android.material.R.attr.colorOnPrimary, Color.BLACK))
+            if (filled) setTextColor(getColor(if (night()) android.R.color.system_accent1_900 else android.R.color.system_accent1_0))
             setOnClickListener { onClick() }
         }
 
