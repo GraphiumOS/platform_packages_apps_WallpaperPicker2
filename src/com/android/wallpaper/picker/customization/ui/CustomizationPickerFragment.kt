@@ -1219,15 +1219,18 @@ class CustomizationPickerFragment :
                                 ?.lowercase()?.contains("clock") == true
                         }
                     }
+                val open =
+                    customizationPickerViewModel.customizationOptionsViewModel.selectedOption.value != null
+                if (open) return@Runnable
                 if (clockRow != null) {
                     tabBuilder?.invoke(Screen.LOCK_SCREEN)
-                    // The tab is the second one: its look is changed with the row pressed
+                    // The tab is the second one
                     (rootView.findViewWithTag<View>("graphium_tabs") as? ViewGroup)?.let { tabRow ->
                         tabRow.getChildAt(1)?.performClick()
                     }
-                } else if (tries++ < 60) {
-                    rootView.postDelayed(openClock, 100)
                 }
+                // The row may not have been ready for a press: look again until the panel is open
+                if (tries++ < 20) rootView.postDelayed(openClock, 500)
             }
             rootView.postDelayed(openClock, 300)
         }
