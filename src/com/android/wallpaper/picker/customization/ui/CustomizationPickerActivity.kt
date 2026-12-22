@@ -196,14 +196,29 @@ class CustomizationPickerActivity :
                 // Standard Routing: Load the main Home screen (passing down the destination if one
                 // was specified)
                 args.putString(KEY_DESTINATION, destination)
-                val homeFragment = CustomizationPickerFragment().apply { arguments = args }
-
-                supportFragmentManager
-                    .beginTransaction()
-                    .add(R.id.fragment_container, homeFragment, CUSTOMIZATION_PICKER_FRAGMENT_TAG)
-                    .commit()
+                pickerArgs = args
+                if (destination == null) {
+                    // Graphium: the first page splits the lock screen and the home screen.
+                    supportFragmentManager
+                        .beginTransaction()
+                        .add(R.id.fragment_container, ScreenSplitFragment())
+                        .commit()
+                } else {
+                    showPicker()
+                }
             }
         }
+    }
+
+    private var pickerArgs: Bundle? = null
+
+    /** Opens the editor, for the screen that was picked on the first page. */
+    fun showPicker() {
+        val picker = CustomizationPickerFragment().apply { arguments = pickerArgs }
+        supportFragmentManager
+            .beginTransaction()
+            .replace(R.id.fragment_container, picker, CUSTOMIZATION_PICKER_FRAGMENT_TAG)
+            .commit()
     }
 
     override fun onResume() {

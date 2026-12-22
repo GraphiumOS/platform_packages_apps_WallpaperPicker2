@@ -21,13 +21,12 @@
     android:paddingVertical="@dimen/customization_toolbar_vertical_padding">
     <com.google.android.material.button.MaterialButton
         android:id="@+id/nav_button"
-        style="@style/Widget.Material3.Button.IconButton"
+        style="@style/Widget.Material3.Button.TonalButton"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginStart="@dimen/nav_button_start_margin"
-        android:contentDescription="@string/bottom_action_bar_back"
+        android:text="@android:string/cancel"
         android:theme="@style/Theme.Material3.DynamicColors.DayNight.FocusRings"
-        app:icon="@drawable/ic_arrow_back_24dp"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintBottom_toBottomOf="parent" />
