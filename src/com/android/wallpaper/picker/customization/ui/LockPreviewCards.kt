@@ -451,10 +451,6 @@ class LockPreviewCards(
             child.pivotY = child.height / 2f
             child.scaleX = scale
             child.scaleY = scale
-            // The centre card, the ones beside it and the one about to slide in have a live
-            // preview; a card further away gives its preview back.
-            (cards.getChildViewHolder(child) as? CardHolder)?.workspaceSurface?.visibility =
-                if (distance <= LIVE_DISTANCE) View.VISIBLE else View.INVISIBLE
         }
     }
 
