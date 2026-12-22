@@ -174,9 +174,10 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
         cards.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
             if (r - l != oldR - oldL || b - t != oldB - oldT) {
                 // After this layout, so that the first and last card can sit in the middle
-                val pad = ((r - l) - itemWidth(r - l)) / 2
                 cards.post {
-                    cards.setPadding(pad, 0, pad, 0)
+                    // The cards are made again at the size they now have, with the sheet up or down
+                    cards.setPadding(itemPad(), 0, itemPad(), 0)
+                    cards.adapter?.notifyDataSetChanged()
                     cards.scrollToPosition(centerPosition().coerceAtLeast(0))
                 }
             }
@@ -213,17 +214,9 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(0, dp(4), 0, dp(12)) },
         )
 
-        // The bottom sheet with the original editor, over everything
+        // The bottom sheet is a part of the page, between the cards and the buttons: when it comes
+        // up from the bottom the cards get smaller and the buttons stay where they are
         sheetLayer = FrameLayout(this).apply { visibility = View.GONE }
-        sheetLayer.addView(
-            View(this).apply {
-                setBackgroundColor(Color.argb(140, 0, 0, 0))
-                setOnClickListener { closeSheet() }
-            },
-            FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT),
-        )
-        // Only the options panel shows: the editor is laid out at the full height of the screen
-        // and the part above the panel is cut off by the sheet, which is lower.
         // The editor itself is kept out of sight (a point in size): only its options panel is taken
         // out of it, and put here
         val fragmentHost = FrameLayout(this).apply {
@@ -242,28 +235,22 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
         }
         cocoonPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(12), dp(20), dp(20))
+            setPadding(dp(16), dp(6), dp(16), dp(14))
         }
         cocoonScroll = android.widget.ScrollView(this).apply {
             visibility = View.GONE
+            background = GradientDrawable().apply {
+                cornerRadius = dp(32).toFloat()
+                setColor(getColor(if (night()) android.R.color.system_neutral1_800 else android.R.color.system_neutral1_100))
+            }
             addView(cocoonPanel)
         }
-        val sheet = FrameLayout(this).apply {
-            clipToOutline = true
-            background = GradientDrawable().apply {
-                setColor(surface)
-                cornerRadii = floatArrayOf(dp(32).toFloat(), dp(32).toFloat(), dp(32).toFloat(), dp(32).toFloat(), 0f, 0f, 0f, 0f)
-            }
-            addView(panelHost, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            addView(cocoonScroll, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            addView(fragmentHost, FrameLayout.LayoutParams(1, 1))
-        }
-        sheetLayer.addView(sheet, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
-        val content = FrameLayout(this)
-        content.addView(root, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        content.addView(sheetLayer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        sheetLayer.addView(panelHost, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(dp(12), 0, dp(12), 0) })
+        sheetLayer.addView(cocoonScroll, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(dp(12), 0, dp(12), 0) })
+        sheetLayer.addView(fragmentHost, FrameLayout.LayoutParams(1, 1))
+        root.addView(sheetLayer, root.indexOfChild(cards) + 1, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         window.setBackgroundDrawable(ColorDrawable(surface))
-        setContentView(content)
+        setContentView(root)
 
         // Back closes the sheet first
         onBackPressedDispatcher.addCallback(
@@ -376,8 +363,9 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
     private fun openSheet(destination: String) {
         panelKind = destination
         sheetLayer.visibility = View.VISIBLE
+        sheetLayer.translationY = dp(160).toFloat()
         sheetLayer.alpha = 0f
-        sheetLayer.animate().alpha(1f).setDuration(160).start()
+        sheetLayer.animate().translationY(0f).alpha(1f).setDuration(220).start()
         if (destination == "cocoon" || destination == "wallpaper") {
             // These have no panel in the original editor, so they have their own here
             showPanel(true)
@@ -420,7 +408,8 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
 
     /** The clock, Cocoon and shortcuts are edited in the original editor, opened on this screen. */
     private fun openOptions(destination: String) {
-        openSheet(destination)
+        // The same button again puts the sheet away
+        if (sheetLayer.visibility == View.VISIBLE && panelKind == destination) closeSheet() else openSheet(destination)
     }
 
     // ---- Wallpapers ----------------------------------------------------------------------
@@ -750,7 +739,10 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
         }
     }
 
-    private fun itemWidth(total: Int) = (total * CARD_WIDTH).toInt() + dp(CARD_MARGIN)
+    /** A card and the margin after it: how far apart the cards sit. */
+    private fun itemWidth(@Suppress("UNUSED_PARAMETER") total: Int) = cardSize().first + dp(CARD_MARGIN)
+
+    private fun itemPad() = ((cards.width - itemWidth(cards.width)) / 2).coerceAtLeast(0)
 
     /** The front card is a little bigger than the ones beside it. */
     private fun arrange() {
@@ -867,11 +859,11 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
         /** The width of a card, of the screen's, and the margin between cards, in dp. */
         private const val CARD_WIDTH = 0.62f
         private const val CARD_MARGIN = 16
-        private const val CARD_HEIGHT = 0.96f
+        private const val CARD_HEIGHT = 0.98f
         private const val SIDE_SHRINK = 0.1f
         /** How many card widths away a card still has its preview ready (centre, 1 and 2 aside). */
         private const val LIVE_DISTANCE = 2.2f
         /** The corner radius of a card, in dp. */
-        private const val CORNER_RADIUS = 48
+        private const val CORNER_RADIUS = 40
     }
 }
