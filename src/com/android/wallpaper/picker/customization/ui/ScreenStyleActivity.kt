@@ -160,8 +160,12 @@ class ScreenStyleActivity : Activity() {
         )
         cards.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
             if (r - l != oldR - oldL || b - t != oldB - oldT) {
+                // After this layout, so that the first and last card can sit in the middle
                 val pad = ((r - l) - itemWidth(r - l)) / 2
-                cards.setPadding(pad, 0, pad, 0)
+                cards.post {
+                    cards.setPadding(pad, 0, pad, 0)
+                    cards.scrollToPosition(centerPosition().coerceAtLeast(0))
+                }
             }
             cards.post { arrange() }
         }
