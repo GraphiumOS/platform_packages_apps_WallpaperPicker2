@@ -69,6 +69,11 @@ class LockPreviewCards(
     private val isLock: Boolean,
     /** Asked to open the file browser; the picture comes back through [onBrowsed]. */
     private val onBrowse: () -> Unit,
+    /**
+     * Home screen only: binds a surface to the real launcher preview (the same one the original
+     * editor used, kept in step with the grid, icon shape and colours as they are picked).
+     */
+    private val bindLive: ((SurfaceView) -> Unit)? = null,
 ) : LinearLayout(context) {
 
     private class Wall(
@@ -437,6 +442,10 @@ class LockPreviewCards(
             date.setPadding(chipPad * 2, chipPad, chipPad * 2, chipPad)
         }
 
+        fun showDrawn(shown: Boolean) {
+            home.visibility = if (shown) View.VISIBLE else View.INVISIBLE
+        }
+
         fun drawWallpaper() {
             image.setImageBitmap(bitmap)
         }
@@ -558,6 +567,27 @@ class LockPreviewCards(
             child.scaleX = scale
             child.scaleY = scale
         }
+        placeLive()
+    }
+
+    /** The real home screen over the middle card: as big as it, and only while nothing slides. */
+    private fun placeLive() {
+        if (bindLive == null) return
+        val (width, height) = cardSize()
+        val params = live.layoutParams as FrameLayout.LayoutParams
+        if (params.width != width || params.height != height) {
+            params.width = width
+            params.height = height
+            live.layoutParams = params
+        }
+        val show = !scrolling && width > 0 && height > 0 && cards.childCount > 0
+        live.visibility = if (show) View.VISIBLE else View.INVISIBLE
+        // The drawn grid of the middle card is not shown under the real one
+        for (i in 0 until cards.childCount) {
+            val holder = cards.getChildViewHolder(cards.getChildAt(i)) as? CardHolder ?: continue
+            val centre = abs((cards.getChildAt(i).left + cards.getChildAt(i).right) / 2f - cards.width / 2f) < 4 * resources.displayMetrics.density
+            holder.showDrawn(!(show && centre))
+        }
     }
 
     private fun centerPosition(): Int {
@@ -609,6 +639,8 @@ class LockPreviewCards(
     }
 
     private val cards = RecyclerView(context)
+    private val live = SurfaceView(context)
+    private var scrolling = false
 
     /** A clock or a shortcut was picked: the cards in view show it. */
     private val follow = Runnable {
@@ -631,9 +663,11 @@ class LockPreviewCards(
                 override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) = arrange()
 
                 override fun onScrollStateChanged(rv: RecyclerView, newState: Int) {
+                    scrolling = newState != RecyclerView.SCROLL_STATE_IDLE
                     if (newState == RecyclerView.SCROLL_STATE_IDLE) {
                         pendingWall = walls.getOrNull(centerPosition())
                     }
+                    placeLive()
                 }
             }
         )
@@ -646,7 +680,17 @@ class LockPreviewCards(
             }
             cards.post { arrange() }
         }
-        addView(cards, LayoutParams(MATCH_PARENT, 0, 1f))
+        // The real home screen sits over the card in the middle, when the slider is at rest
+        val body = FrameLayout(context)
+        body.addView(cards, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        bindLive?.let { bind ->
+            live.setZOrderMediaOverlay(true)
+            live.cornerRadius = dp(CORNER_RADIUS).toFloat()
+            live.visibility = View.INVISIBLE
+            body.addView(live, FrameLayout.LayoutParams(0, 0, Gravity.CENTER))
+            bind(live)
+        }
+        addView(body, LayoutParams(MATCH_PARENT, 0, 1f))
         cardsReady = true
         collectWalls()
         buildChips()

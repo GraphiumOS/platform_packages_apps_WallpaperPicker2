@@ -136,6 +136,7 @@ class CustomizationPickerFragment :
     @Inject lateinit var colorUpdateViewModel: ColorUpdateViewModel
     @Inject lateinit var clockViewFactory: ClockViewFactory
     @Inject lateinit var workspaceBinder: WorkspaceBinder
+    @Inject lateinit var workspaceCallbackBinder: com.android.wallpaper.picker.common.preview.ui.binder.WorkspaceCallbackBinder
     @Inject lateinit var displayUtils: DisplayUtils
     @Inject lateinit var wallpaperConnectionUtils: WallpaperConnectionUtils
     @Inject lateinit var persistentWallpaperModelRepository: PersistentWallpaperModelRepository
@@ -1069,10 +1070,27 @@ class CustomizationPickerFragment :
             browsingLock = true
             browsePicker.launch(arrayOf("image/*"))
         }
-        val home = LockPreviewCards(ctx, false) {
-            browsingLock = false
-            browsePicker.launch(arrayOf("image/*"))
-        }
+        val home = LockPreviewCards(
+            ctx,
+            false,
+            {
+                browsingLock = false
+                browsePicker.launch(arrayOf("image/*"))
+            },
+            { surface ->
+                // The real home screen, as the original editor showed it, kept in step with the picks
+                com.android.wallpaper.picker.common.preview.ui.binder.WorkspacePreviewBinder.bind(
+                    surfaceView = surface,
+                    viewModel = customizationPickerViewModel,
+                    colorUpdateViewModel = colorUpdateViewModel,
+                    workspaceCallbackBinder = workspaceCallbackBinder,
+                    screen = Screen.HOME_SCREEN,
+                    deviceDisplayType = com.android.wallpaper.model.wallpaper.DeviceDisplayType.SINGLE,
+                    lifecycleOwner = viewLifecycleOwner,
+                    clockViewFactory = clockViewFactory,
+                )
+            },
+        )
         lockCards = lock
         homeCards = home
 
