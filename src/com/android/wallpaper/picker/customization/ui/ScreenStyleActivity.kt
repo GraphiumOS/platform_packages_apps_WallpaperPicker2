@@ -224,8 +224,14 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
         )
         // Only the options panel shows: the editor is laid out at the full height of the screen
         // and the part above the panel is cut off by the sheet, which is lower.
+        // The editor itself is kept out of sight (a point in size): only its options panel is taken
+        // out of it, and put here
+        val fragmentHost = FrameLayout(this).apply {
+            id = R.id.fragment_container
+            alpha = 0f
+        }
         // Each touch that ends in the panel applies what was picked, so the previews follow it
-        val fragmentHost = object : FrameLayout(this) {
+        panelHost = object : FrameLayout(this) {
             override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
                 val handled = super.dispatchTouchEvent(ev)
                 if (ev.actionMasked == android.view.MotionEvent.ACTION_UP) {
@@ -233,23 +239,14 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
                 }
                 return handled
             }
-        }.apply { id = R.id.fragment_container }
-        // The viewport shows the bottom of the editor, which is its options panel
+        }
         cocoonPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), dp(16))
+            setPadding(dp(20), dp(12), dp(20), dp(20))
         }
         cocoonScroll = android.widget.ScrollView(this).apply {
             visibility = View.GONE
             addView(cocoonPanel)
-        }
-        val viewport = FrameLayout(this).apply {
-            clipChildren = true
-            addView(
-                fragmentHost,
-                FrameLayout.LayoutParams(MATCH_PARENT, resources.displayMetrics.heightPixels, Gravity.BOTTOM),
-            )
-            addView(cocoonScroll, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
         val sheet = FrameLayout(this).apply {
             clipToOutline = true
@@ -257,12 +254,11 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
                 setColor(surface)
                 cornerRadii = floatArrayOf(dp(32).toFloat(), dp(32).toFloat(), dp(32).toFloat(), dp(32).toFloat(), 0f, 0f, 0f, 0f)
             }
-            addView(viewport, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(panelHost, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(cocoonScroll, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(fragmentHost, FrameLayout.LayoutParams(1, 1))
         }
-        sheetLayer.addView(
-            sheet,
-            FrameLayout.LayoutParams(MATCH_PARENT, (resources.displayMetrics.heightPixels * SHEET_HEIGHT).toInt(), Gravity.BOTTOM),
-        )
+        sheetLayer.addView(sheet, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
         val content = FrameLayout(this)
         content.addView(root, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         content.addView(sheetLayer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -287,6 +283,7 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
 
     private lateinit var sheetLayer: FrameLayout
     private lateinit var cocoonPanel: LinearLayout
+    private lateinit var panelHost: FrameLayout
     private lateinit var cocoonScroll: android.widget.ScrollView
 
     private fun showPanel(show: Boolean) {
@@ -333,6 +330,22 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
         heading(R.string.cocoon_option_feel)
         choices("cocoon_curves", 1, listOf(R.string.cocoon_option_curves_on to 1, R.string.cocoon_option_curves_off to 0))
         choices("cocoon_haptics", 1, listOf(R.string.cocoon_option_haptics_on to 1, R.string.cocoon_option_haptics_off to 0))
+    }
+
+    /** Takes the options panel out of the editor, once it has made it, and puts it in the sheet. */
+    private fun adoptPanel(tries: Int = 0) {
+        val container = supportFragmentManager.findFragmentById(R.id.fragment_container)?.view
+            ?.findViewById<ViewGroup>(R.id.customization_option_floating_sheet_container)
+        if (container != null && container.childCount > 0) {
+            (container.parent as? ViewGroup)?.removeView(container)
+            container.translationY = 0f
+            container.alpha = 1f
+            container.visibility = View.VISIBLE
+            panelHost.removeAllViews()
+            panelHost.addView(container, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        } else if (tries < 80) {
+            sheetLayer.postDelayed({ adoptPanel(tries + 1) }, 50)
+        }
     }
 
     /** Presses the editor's own Apply button, if there is something to apply. */
@@ -386,6 +399,7 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
                 },
             )
             .commit()
+        adoptPanel()
     }
 
     private fun closeSheet() {
@@ -393,6 +407,7 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
             supportFragmentManager.beginTransaction().remove(it).commit()
         }
         sheetLayer.visibility = View.GONE
+        panelHost.removeAllViews()
         showPanel(false)
         // The next option starts the editor afresh
         viewModelStore.clear()
@@ -858,7 +873,5 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
         private const val LIVE_DISTANCE = 2.2f
         /** The corner radius of a card, in dp. */
         private const val CORNER_RADIUS = 48
-        /** How much of the screen's height the bottom sheet takes. */
-        private const val SHEET_HEIGHT = 0.36f
     }
 }
