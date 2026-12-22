@@ -1155,6 +1155,12 @@ class CustomizationPickerFragment :
         // (back would ask "keep editing / discard"), then the next is opened, step by step, until
         // the panel shown is the one of the tab.
         var openedWord: String? = null
+        var pendingDiscard: com.android.wallpaper.picker.customization.ui.viewmodel.DiscardChangesDialogViewModel? = null
+        viewLifecycleOwner.lifecycleScope.launch {
+            customizationPickerViewModel.customizationOptionsViewModel.discardChangesDialogViewModel.collect {
+                pendingDiscard = it
+            }
+        }
         var openGeneration = 0
         var suppressReopen = false
         fun applyIfEdited(): Boolean {
@@ -1198,10 +1204,39 @@ class CustomizationPickerFragment :
                 return
             }
             if (tab == activeTab) return
-            activeTab = tab
-            activeWord = word
-            paintTabs()
-            ensureOpen()
+            val goTo = {
+                activeTab = tab
+                activeWord = word
+                paintTabs()
+                ensureOpen()
+            }
+            val apply = rootView.findViewById<ApplyButton>(R.id.apply_button)
+            if (apply != null && apply.isEnabled && apply.visibility == View.VISIBLE) {
+                // Something is edited and not saved: keep it (saved now) or put it back as it was
+                com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+                    .setTitle(R.string.wallpaper_style_unsaved_title)
+                    .setMessage(R.string.wallpaper_style_unsaved_message)
+                    .setPositiveButton(R.string.wallpaper_style_keep_editing) { _, _ ->
+                        applyIfEdited()
+                        goTo()
+                    }
+                    .setNegativeButton(R.string.wallpaper_style_discard) { _, _ ->
+                        lock.resetToCurrent()
+                        home.resetToCurrent()
+                        LockPreviewState.wallpaperChanged.value = false
+                        // The editor's own way of putting an edit back: back, then its discard
+                        if (optionOpen()) {
+                            requireActivity().onBackPressedDispatcher.onBackPressed()
+                            rootView.postDelayed({ pendingDiscard?.onDiscard?.invoke() }, 150)
+                        }
+                        openedWord = null
+                        rootView.postDelayed({ goTo() }, 500)
+                    }
+                    .setOnCancelListener { /* the tab stays as it is */ }
+                    .show()
+                return
+            }
+            goTo()
         }
         fun buildTabs(screen: Screen) {
             shownScreen = screen

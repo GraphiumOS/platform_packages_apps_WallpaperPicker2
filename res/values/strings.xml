@@ -46,6 +46,10 @@
     </plurals>
     <string name="wallpaper_style_cocoon_timer">Timer</string>
     <string name="wallpaper_style_photo">Photo</string>
+    <string name="wallpaper_style_unsaved_title">Unsaved changes</string>
+    <string name="wallpaper_style_unsaved_message">Save what you changed here before you leave this tab?</string>
+    <string name="wallpaper_style_keep_editing">Keep editing</string>
+    <string name="wallpaper_style_discard">Discard</string>
     <string name="wallpaper_style_wallpaper">Wallpaper</string>
     <string name="wallpaper_style_clock">Clock</string>
     <string name="wallpaper_style_cocoon">Cocoon</string>

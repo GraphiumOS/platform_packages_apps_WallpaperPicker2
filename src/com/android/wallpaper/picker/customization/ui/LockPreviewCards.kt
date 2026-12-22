@@ -300,14 +300,7 @@ class LockPreviewCards(
             if (w <= 0 || h <= 0) return
             date.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, w * 0.05f)
             if (isLock) {
-                (clock.layoutParams as FrameLayout.LayoutParams).apply {
-                    width = (w * 0.62f).toInt()
-                    height = (w * 0.62f).toInt()
-                    gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP
-                    topMargin = (h * 0.20f).toInt()
-                    clock.layoutParams = this
-                }
-                (date.layoutParams as FrameLayout.LayoutParams).topMargin = (h * 0.20f + w * 0.62f).toInt()
+                layoutClock(w, h)
                 val bottom = (h * 0.03f).toInt()
                 val button = (w * 0.16f).toInt()
                 val pad = (w * 0.04f).toInt()
@@ -347,6 +340,34 @@ class LockPreviewCards(
             }
         }
 
+        /**
+         * The large clock is in the middle, big, with the date under it; the small one is in the
+         * top left corner, with margins, and the date under it.
+         */
+        private fun layoutClock(w: Int, h: Int) {
+            if (!isLock || w <= 0 || h <= 0) return
+            val large = LockPreviewState.clockLarge
+            val side = (w * (if (large) 0.62f else 0.30f)).toInt()
+            val top = if (large) (h * 0.20f).toInt() else (h * 0.06f).toInt()
+            val start = if (large) 0 else (w * 0.07f).toInt()
+            (clock.layoutParams as? FrameLayout.LayoutParams)?.let {
+                it.width = side
+                it.height = side
+                it.gravity = if (large) Gravity.CENTER_HORIZONTAL or Gravity.TOP else Gravity.START or Gravity.TOP
+                it.topMargin = top
+                it.marginStart = start
+                clock.layoutParams = it
+            }
+            (date.layoutParams as? FrameLayout.LayoutParams)?.let {
+                it.topMargin = top + side
+                it.marginStart = start
+                it.gravity = if (large) Gravity.CENTER_HORIZONTAL or Gravity.TOP else Gravity.START or Gravity.TOP
+                date.layoutParams = it
+            }
+            date.gravity = if (large) Gravity.CENTER else Gravity.START
+            date.layoutParams = date.layoutParams.apply { width = if (large) MATCH_PARENT else WRAP_CONTENT }
+        }
+
         fun drawWallpaper() {
             image.setImageBitmap(bitmap)
         }
@@ -355,18 +376,10 @@ class LockPreviewCards(
         fun renderPreview() {
             if (!isLock) return
             clock.setImageDrawable(LockPreviewState.clock?.constantState?.newDrawable()?.mutate() ?: LockPreviewState.clock)
-            // The colour the clock was given, and its size (the small one is half as big)
+            // The colour the clock was given
             val tint = LockPreviewState.clockColor
             if (tint != null) clock.setColorFilter(tint, android.graphics.PorterDuff.Mode.SRC_ATOP) else clock.clearColorFilter()
-            (clock.layoutParams as? FrameLayout.LayoutParams)?.let { params ->
-                val w = frame.width.takeIf { it > 0 } ?: params.width
-                val side = (w * (if (LockPreviewState.clockLarge) 0.62f else 0.34f)).toInt()
-                if (params.width != side) {
-                    params.width = side
-                    params.height = side
-                    clock.layoutParams = params
-                }
-            }
+            layoutClock(frame.width, frame.height)
             for ((view, icon) in listOf(left to LockPreviewState.leftShortcut, right to LockPreviewState.rightShortcut)) {
                 view.visibility = if (icon == null) View.INVISIBLE else View.VISIBLE
                 view.setImageDrawable(icon)
@@ -681,6 +694,14 @@ class LockPreviewCards(
     }
 
     /** Sets the wallpaper of the card in the middle for this screen; [onDone] says if it worked. */
+    /** Back to the wallpaper in use (the edit was discarded). */
+    fun resetToCurrent() {
+        pendingWall = walls.firstOrNull()
+        appliedWall = null
+        cards.scrollToPosition(0)
+        cards.post { arrange() }
+    }
+
     /** A wallpaper other than the one in use is in the middle: there is something to apply. */
     fun hasChange(): Boolean {
         val wall = pendingWall ?: return false
