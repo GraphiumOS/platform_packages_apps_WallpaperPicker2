@@ -317,7 +317,8 @@ class LockPreviewCards(
                 pillName.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, w * 0.034f)
                 pillPause.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, w * 0.035f)
             } else {
-                layoutHome(w, h)
+                // Views added while the row is being laid out are laid out in the next pass
+                frame.post { layoutHome(w, h) }
             }
         }
 
@@ -384,6 +385,7 @@ class LockPreviewCards(
             for (c in 0 until 4) {
                 icon(size, (w * 0.04f).toInt() + c * dockCell + (dockCell - size) / 2, h - barHeight - (h * 0.03f).toInt() + (barHeight - size) / 2, tint)
             }
+            home.requestLayout()
         }
 
         /**
@@ -442,7 +444,7 @@ class LockPreviewCards(
         /** The clock and shortcuts as they are picked now. */
         fun renderPreview() {
             if (!isLock) {
-                layoutHome(frame.width, frame.height)
+                frame.post { layoutHome(frame.width, frame.height) }
                 return
             }
             clock.setImageDrawable(LockPreviewState.clock?.constantState?.newDrawable()?.mutate() ?: LockPreviewState.clock)
