@@ -117,7 +117,6 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
     }
 
     private lateinit var cards: RecyclerView
-    private lateinit var filters: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -185,18 +184,6 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
         }
         root.addView(cards, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
 
-        // The extra row: where the wallpapers come from
-        filters = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        filters.setPadding(dp(12), 0, dp(12), 0)
-        val filterScroll = HorizontalScrollView(this)
-        filterScroll.isHorizontalScrollBarEnabled = false
-        filterScroll.addView(filters)
-        root.addView(
-            filterScroll,
-            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(0, dp(8), 0, dp(4)) },
-        )
-        buildFilters()
-
         // The feature buttons: the wallpapers are here; the rest are in the original editor
         val features = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         features.setPadding(dp(12), 0, dp(12), 0)
@@ -207,13 +194,13 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
         val names: List<Pair<Int, String?>> =
             if (isLock) {
                 listOf(
-                    R.string.wallpaper_style_wallpaper to null,
+                    R.string.wallpaper_style_wallpaper to "wallpaper",
                     R.string.wallpaper_style_clock to "clock",
                     R.string.wallpaper_style_cocoon to "cocoon",
                     R.string.wallpaper_style_shortcuts to "quick_affordances",
                 )
             } else {
-                listOf(R.string.wallpaper_style_wallpaper to null, R.string.wallpaper_style_icons to "icons")
+                listOf(R.string.wallpaper_style_wallpaper to "wallpaper", R.string.wallpaper_style_icons to "icons")
             }
         names.forEachIndexed { index, (name, destination) ->
             features.addView(
@@ -237,7 +224,16 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
         )
         // Only the options panel shows: the editor is laid out at the full height of the screen
         // and the part above the panel is cut off by the sheet, which is lower.
-        val fragmentHost = FrameLayout(this).apply { id = R.id.fragment_container }
+        // Each touch that ends in the panel applies what was picked, so the previews follow it
+        val fragmentHost = object : FrameLayout(this) {
+            override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+                val handled = super.dispatchTouchEvent(ev)
+                if (ev.actionMasked == android.view.MotionEvent.ACTION_UP) {
+                    postDelayed({ if (pressEditorApply()) rerenderPreviews(700) }, 300)
+                }
+                return handled
+            }
+        }.apply { id = R.id.fragment_container }
         // The viewport shows the bottom of the editor, which is its options panel
         cocoonPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -255,33 +251,17 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
             )
             addView(cocoonScroll, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
-        // A title, and Apply, which presses the editor's own Apply button (that one is cut off)
-        sheetTitle = text("", 18f)
-        val header = FrameLayout(this).apply {
-            addView(
-                sheetTitle,
-                FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.START or Gravity.CENTER_VERTICAL)
-                    .apply { setMargins(dp(24), 0, 0, 0) },
-            )
-            addView(
-                pill(getString(R.string.apply_btn), true) { applySheet() },
-                FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.END or Gravity.CENTER_VERTICAL)
-                    .apply { setMargins(0, dp(8), dp(16), dp(8)) },
-            )
-        }
-        val sheet = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        val sheet = FrameLayout(this).apply {
             clipToOutline = true
             background = GradientDrawable().apply {
                 setColor(surface)
                 cornerRadii = floatArrayOf(dp(32).toFloat(), dp(32).toFloat(), dp(32).toFloat(), dp(32).toFloat(), 0f, 0f, 0f, 0f)
             }
-            addView(header, LinearLayout.LayoutParams(MATCH_PARENT, dp(64)))
-            addView(viewport, LinearLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(viewport, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
         sheetLayer.addView(
             sheet,
-            FrameLayout.LayoutParams(MATCH_PARENT, (resources.displayMetrics.heightPixels * SHEET_HEIGHT).toInt() + dp(64), Gravity.BOTTOM),
+            FrameLayout.LayoutParams(MATCH_PARENT, (resources.displayMetrics.heightPixels * SHEET_HEIGHT).toInt(), Gravity.BOTTOM),
         )
         val content = FrameLayout(this)
         content.addView(root, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -306,7 +286,6 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
     }
 
     private lateinit var sheetLayer: FrameLayout
-    private lateinit var sheetTitle: TextView
     private lateinit var cocoonPanel: LinearLayout
     private lateinit var cocoonScroll: android.widget.ScrollView
 
@@ -316,11 +295,8 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
         cocoonScroll.visibility = v
     }
 
-    // What is picked in the Cocoon panel, written on Apply
-    private val cocoonPending = HashMap<String, Int>()
-
     private fun cocoonValue(key: String, default: Int) =
-        cocoonPending[key] ?: android.provider.Settings.Secure.getInt(contentResolver, key, default)
+        android.provider.Settings.Secure.getInt(contentResolver, key, default)
 
     /** Cocoon's options, built like the clock's panel: rows of choices that are changed on Apply. */
     private fun buildCocoonPanel() {
@@ -338,8 +314,10 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
             options.forEach { (label, value) ->
                 row.addView(
                     pill(getString(label), cocoonValue(key, default) == value) {
-                        cocoonPending[key] = value
+                        // At once, so that the previews follow it
+                        android.provider.Settings.Secure.putInt(contentResolver, key, value)
                         buildCocoonPanel()
+                        rerenderPreviews(300)
                     },
                     LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { setMargins(0, 0, dp(8), 0) },
                 )
@@ -357,23 +335,19 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
         choices("cocoon_haptics", 1, listOf(R.string.cocoon_option_haptics_on to 1, R.string.cocoon_option_haptics_off to 0))
     }
 
-    /** Presses the editor's Apply button, then closes the sheet and makes the previews again. */
-    private fun applySheet() {
-        if (cocoonPanel.visibility == View.VISIBLE) {
-            // Cocoon's own options: written here
-            cocoonPending.forEach { (key, value) ->
-                android.provider.Settings.Secure.putInt(contentResolver, key, value)
-            }
-            cocoonPending.clear()
-        } else {
-            supportFragmentManager.findFragmentById(R.id.fragment_container)?.view
-                ?.findViewById<View>(R.id.apply_button)
-                ?.performClick()
-        }
+    /** Presses the editor's own Apply button, if there is something to apply. */
+    private fun pressEditorApply(): Boolean {
+        val apply = supportFragmentManager.findFragmentById(R.id.fragment_container)?.view
+            ?.findViewById<View>(R.id.apply_button)
+        if (apply == null || !apply.isEnabled) return false
+        apply.performClick()
+        return true
+    }
+
+    /** The previews are made again, with what was applied. */
+    private fun rerenderPreviews(after: Long) {
         sheetLayer.postDelayed(
             {
-                closeSheet()
-                // The previews are made again, with what was just applied
                 for (i in 0 until cards.childCount) {
                     (cards.getChildViewHolder(cards.getChildAt(i)) as? CardHolder)?.let {
                         it.releasePreview()
@@ -381,27 +355,20 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
                     }
                 }
             },
-            1200,
+            after,
         )
     }
 
     /** Shows the original editor (clock, Cocoon, shortcuts and the rest) in a bottom sheet. */
     private fun openSheet(destination: String) {
-        sheetTitle.text = getString(
-            when (destination) {
-                "clock" -> R.string.wallpaper_style_clock
-                "cocoon" -> R.string.wallpaper_style_cocoon
-                "icons" -> R.string.wallpaper_style_icons
-                else -> R.string.wallpaper_style_shortcuts
-            }
-        )
+        panelKind = destination
         sheetLayer.visibility = View.VISIBLE
         sheetLayer.alpha = 0f
         sheetLayer.animate().alpha(1f).setDuration(160).start()
-        if (destination == "cocoon") {
-            // Cocoon has no panel in the original editor, so it has its own here
+        if (destination == "cocoon" || destination == "wallpaper") {
+            // These have no panel in the original editor, so they have their own here
             showPanel(true)
-            buildCocoonPanel()
+            if (destination == "cocoon") buildCocoonPanel() else buildWallpaperPanel()
             return
         }
         showPanel(false)
@@ -427,7 +394,6 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
         }
         sheetLayer.visibility = View.GONE
         showPanel(false)
-        cocoonPending.clear()
         // The next option starts the editor afresh
         viewModelStore.clear()
     }
@@ -489,25 +455,34 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
             cards.adapter?.notifyDataSetChanged()
             cards.scrollToPosition(0)
             cards.post { arrange() }
-            buildFilters()
+            if (panelKind == "wallpaper") buildWallpaperPanel()
         }
     }
 
-    private fun buildFilters() {
-        filters.removeAllViews()
+    private var panelKind: String? = null
+
+    /** Where the wallpapers come from, in the bottom sheet. */
+    private fun buildWallpaperPanel() {
+        cocoonPanel.removeAllViews()
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val scroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(row)
+        }
         listOf(
             R.string.wallpaper_style_all to SOURCE_ALL,
             R.string.wallpaper_style_graphium to SOURCE_GRAPHIUM,
             R.string.wallpaper_style_device to SOURCE_DEVICE,
             R.string.wallpaper_style_browse to SOURCE_BROWSE,
         ).forEach { (label, source) ->
-            filters.addView(
+            row.addView(
                 pill(getString(label), source == filter) {
                     if (source == SOURCE_BROWSE) browse() else applyFilter(source)
                 },
-                LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { setMargins(dp(4), 0, dp(4), 0) },
+                LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { setMargins(0, 0, dp(8), 0) },
             )
         }
+        cocoonPanel.addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
 
     private fun bitmapOf(wall: Wall, width: Int, height: Int): Bitmap? {
@@ -799,6 +774,8 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
     // ---- Apply -----------------------------------------------------------------------------
 
     private fun apply() {
+        // What was picked in the editor's panel is applied with the rest
+        val editorApplying = pressEditorApply()
         val wall = pendingWall
         val flag = if (isLock) WallpaperManager.FLAG_LOCK else WallpaperManager.FLAG_SYSTEM
         io.execute {
@@ -817,7 +794,7 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
             }
             runOnUiThread {
                 if (failed) Toast.makeText(this, R.string.set_wallpaper_error_message, Toast.LENGTH_SHORT).show()
-                finish()
+                if (editorApplying) window.decorView.postDelayed({ finish() }, 800) else finish()
             }
         }
     }
