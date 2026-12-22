@@ -513,6 +513,7 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity() {
         private var callback: Message? = null
         private var alive = false
         private var generation = 0
+        private val token = android.os.Binder()
 
         init {
             surface.setZOrderMediaOverlay(true)
@@ -540,6 +541,9 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity() {
                 SurfaceViewUtils.KEY_VIEW_HEIGHT to frameSize.height(),
             )
             extras.putParcelable(SurfaceViewUtils.KEY_WALLPAPER_COLORS, colors)
+            // All the surfaces of this window share one host token, and the lock screen keeps only
+            // one preview for a token: each preview has a token of its own.
+            extras.putBinder(SurfaceViewUtils.KEY_HOST_TOKEN, token)
             surface.display?.let { extras.putInt(SurfaceViewUtils.KEY_DISPLAY_ID, it.displayId) }
             previewUtils.renderPreview(
                 SurfaceViewUtils.createSurfaceViewRequest(surface, extras),
