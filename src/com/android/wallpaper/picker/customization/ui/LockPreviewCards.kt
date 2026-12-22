@@ -123,7 +123,6 @@ class LockPreviewCards(
             cards.adapter?.notifyDataSetChanged()
             cards.scrollToPosition(0)
             cards.post { arrange() }
-            buildChips()
         }
     }
 
@@ -422,6 +421,10 @@ class LockPreviewCards(
     private var pendingWall: Wall? = null
     private var cardsReady = false
     private val chips = LinearLayout(context).apply { orientation = HORIZONTAL }
+    private val chipScroll = HorizontalScrollView(context).apply {
+        isHorizontalScrollBarEnabled = false
+        addView(chips)
+    }
 
     private val previewUtils: PreviewUtils by lazy {
         if (isLock) {
@@ -470,10 +473,6 @@ class LockPreviewCards(
             cards.post { arrange() }
         }
         addView(cards, LayoutParams(MATCH_PARENT, 0, 1f))
-        val chipScroll = HorizontalScrollView(context).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(chips)
-        }
         addView(chipScroll, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(0, dp(6), 0, dp(4)) })
         cardsReady = true
         collectWalls()
@@ -482,31 +481,50 @@ class LockPreviewCards(
 
     private fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt()
 
+    /** Where the wallpapers come from, as a drop-down. */
     private fun buildChips() {
-        chips.removeAllViews()
-        listOf(
-            R.string.wallpaper_style_all to SOURCE_ALL,
-            R.string.wallpaper_style_graphium to SOURCE_GRAPHIUM,
-            R.string.wallpaper_style_device to SOURCE_DEVICE,
-            R.string.wallpaper_style_browse to SOURCE_BROWSE,
-        ).forEach { (label, source) ->
-            chips.addView(
-                TextView(context).apply {
-                    text = context.getString(label)
-                    textSize = 13f
-                    setPadding(dp(14), dp(7), dp(14), dp(7))
-                    gravity = Gravity.CENTER
-                    setTextColor(Color.WHITE)
-                    background = GradientDrawable().apply {
-                        cornerRadius = dp(20).toFloat()
-                        setColor(if (source == filter) Color.argb(110, 120, 180, 255) else Color.argb(40, 128, 128, 128))
-                    }
-                    setOnClickListener { if (source == SOURCE_BROWSE) onBrowse() else applyFilter(source) }
-                },
-                LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { setMargins(dp(4), 0, dp(4), 0) },
-            )
+        if (chips.childCount > 0) return
+        val labels = listOf(
+            context.getString(R.string.wallpaper_style_all) to SOURCE_ALL,
+            context.getString(R.string.wallpaper_style_graphium) to SOURCE_GRAPHIUM,
+            context.getString(R.string.wallpaper_style_device) to SOURCE_DEVICE,
+            context.getString(R.string.wallpaper_style_browse) to SOURCE_BROWSE,
+        )
+        val adapter = object : android.widget.ArrayAdapter<String>(
+            context, android.R.layout.simple_spinner_dropdown_item, labels.map { it.first },
+        ) {
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
+                (super.getView(position, convertView, parent) as TextView).apply { setTextColor(Color.WHITE) }
+
+            override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View =
+                (super.getDropDownView(position, convertView, parent) as TextView).apply { setTextColor(Color.BLACK) }
         }
+        val spinner = android.widget.Spinner(context)
+        spinner.adapter = adapter
+        spinner.onItemSelectedListener =
+            object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(p: android.widget.AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                    val source = labels[pos].second
+                    if (source == SOURCE_BROWSE) {
+                        // The file browser, then the list goes back to where it was
+                        spinner.setSelection(labels.indexOfFirst { it.second == filter }.coerceAtLeast(0))
+                        onBrowse()
+                    } else if (source != filter) {
+                        applyFilter(source)
+                    }
+                }
+
+                override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
+            }
+        chips.addView(spinner, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
     }
+
+    /** Shows or hides the drop-down of wallpaper sources. */
+    var sourcesVisible: Boolean
+        get() = chipScroll.visibility == VISIBLE
+        set(value) {
+            chipScroll.visibility = if (value) VISIBLE else GONE
+        }
 
     /** A picture picked in the file browser: it becomes the card after the current wallpaper. */
     fun onBrowsed(uri: Uri) {

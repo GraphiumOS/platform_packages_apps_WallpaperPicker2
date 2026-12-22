@@ -1088,6 +1088,7 @@ class CustomizationPickerFragment :
                 val on = (i == 0) == (screen == Screen.LOCK_SCREEN)
                 pill.alpha = if (on) 1f else 0.55f
             }
+            tabs.visibility = if (screen == Screen.LOCK_SCREEN) View.VISIBLE else View.GONE
             customizationPickerViewModel.selectPreviewScreen(screen)
         }
         listOf(R.string.lock_screen_tab to Screen.LOCK_SCREEN, R.string.home_screen_tab to Screen.HOME_SCREEN)
@@ -1111,12 +1112,64 @@ class CustomizationPickerFragment :
                 )
             }
 
+        // The tabs of the lock screen: Wallpaper (the sources drop-down), Clock and Shortcuts. The
+        // clock and shortcuts are the original rows, pressed from here; the same tab again hides.
+        val tabs = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        val tabViews = ArrayList<TextView>()
+        var activeTab = 0
+        val lockRows = { rootView.findViewById<ViewGroup>(R.id.lock_customization_option_container) }
+        fun optionOpen() =
+            customizationPickerViewModel.customizationOptionsViewModel.selectedOption.value != null
+        fun paintTabs() {
+            tabViews.forEachIndexed { i, tab -> tab.alpha = if (i == activeTab) 1f else 0.55f }
+        }
+        fun selectTab(tab: Int) {
+            if (tab == 0) {
+                if (optionOpen()) requireActivity().onBackPressedDispatcher.onBackPressed()
+                // Wallpaper again hides or shows the sources
+                lock.sourcesVisible = if (activeTab == 0) !lock.sourcesVisible else true
+                activeTab = 0
+            } else if (tab == activeTab) {
+                // The same tab again puts its panel away
+                if (optionOpen()) requireActivity().onBackPressedDispatcher.onBackPressed()
+                activeTab = 0
+                lock.sourcesVisible = true
+            } else {
+                lock.sourcesVisible = false
+                activeTab = tab
+                lockRows()?.getChildAt(tab - 1)?.performClick()
+            }
+            paintTabs()
+        }
+        listOf(R.string.wallpaper_style_wallpaper, R.string.wallpaper_style_clock, R.string.wallpaper_style_shortcuts)
+            .forEachIndexed { i, label ->
+                val tab = TextView(ctx).apply {
+                    setText(label)
+                    textSize = 15f
+                    setTextColor(Color.WHITE)
+                    setPadding(dp(18), dp(9), dp(18), dp(9))
+                    gravity = Gravity.CENTER
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius = dp(22).toFloat()
+                        setColor(Color.argb(60, 128, 128, 128))
+                    }
+                    setOnClickListener { selectTab(i) }
+                }
+                tabViews.add(tab)
+                tabs.addView(
+                    tab,
+                    LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { setMargins(dp(6), 0, dp(6), 0) },
+                )
+            }
+        paintTabs()
+
         val host = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             isClickable = true
             addView(switch, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { setMargins(0, dp(4), 0, dp(4)) })
             addView(stack, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            addView(tabs, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { setMargins(0, dp(6), 0, dp(6)) })
         }
         // It covers the original pager, in the colour of the page
         ColorUpdateBinder.bind(
@@ -1127,6 +1180,15 @@ class CustomizationPickerFragment :
         )
         header.addView(host, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         show(customizationPickerViewModel.selectedPreviewScreen.value)
+
+        // The original rows of the lock screen are not shown: the tabs press them instead
+        viewLifecycleOwner.lifecycleScope.launch {
+            customizationPickerViewModel.selectedPreviewScreen.collect { screen ->
+                rootView.post {
+                    if (screen == Screen.LOCK_SCREEN) lockRows()?.visibility = View.GONE
+                }
+            }
+        }
 
         // The editor's Apply also sets the wallpapers the cards chose, and makes the previews again
         rootView.findViewById<ApplyButton>(R.id.apply_button)?.onBeforeClick = {
