@@ -347,7 +347,10 @@ class LockPreviewCards(
         private fun layoutClock(w: Int, h: Int) {
             if (!isLock || w <= 0 || h <= 0) return
             val large = LockPreviewState.clockLarge
-            val side = (w * (if (large) 0.62f else 0.30f)).toInt()
+            // As on the lock screen: the large clock is about half as wide as the screen and a
+            // third as high, from a quarter down, with the date in a chip about three quarters down;
+            // the small clock is in the top left, with the date beside it
+            val side = (w * (if (large) 0.80f else 0.30f)).toInt()
             val top = if (large) (h * 0.20f).toInt() else (h * 0.06f).toInt()
             val start = if (large) 0 else (w * 0.07f).toInt()
             (clock.layoutParams as? FrameLayout.LayoutParams)?.let {
@@ -359,13 +362,31 @@ class LockPreviewCards(
                 clock.layoutParams = it
             }
             (date.layoutParams as? FrameLayout.LayoutParams)?.let {
-                it.topMargin = top + side
-                it.marginStart = start
-                it.gravity = if (large) Gravity.CENTER_HORIZONTAL or Gravity.TOP else Gravity.START or Gravity.TOP
+                if (large) {
+                    it.topMargin = (h * 0.715f).toInt()
+                    it.marginStart = 0
+                    it.gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP
+                    it.width = WRAP_CONTENT
+                } else {
+                    // Beside the clock, in the middle of its height
+                    it.topMargin = top + (side * 0.35f).toInt()
+                    it.marginStart = start + side + (w * 0.04f).toInt()
+                    it.gravity = Gravity.START or Gravity.TOP
+                    it.width = WRAP_CONTENT
+                }
                 date.layoutParams = it
             }
-            date.gravity = if (large) Gravity.CENTER else Gravity.START
-            date.layoutParams = date.layoutParams.apply { width = if (large) MATCH_PARENT else WRAP_CONTENT }
+            date.gravity = Gravity.CENTER
+            date.background = if (large) {
+                GradientDrawable().apply {
+                    cornerRadius = dp(40).toFloat()
+                    setColor(Color.argb(70, 255, 255, 255))
+                }
+            } else {
+                null
+            }
+            val chipPad = if (large) (w * 0.04f).toInt() else 0
+            date.setPadding(chipPad * 2, chipPad, chipPad * 2, chipPad)
         }
 
         fun drawWallpaper() {
