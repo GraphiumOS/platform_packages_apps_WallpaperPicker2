@@ -1334,9 +1334,10 @@ class CustomizationPickerFragment :
             items.forEachIndexed { i, (label, word) ->
                 val tab = TextView(ctx).apply {
                     setText(label)
-                    textSize = 15f
+                    textSize = 14f
+                    setSingleLine(true)
                     setTextColor(Color.WHITE)
-                    setPadding(dp(18), dp(9), dp(18), dp(9))
+                    setPadding(dp(13), dp(9), dp(13), dp(9))
                     gravity = Gravity.CENTER
                     background = android.graphics.drawable.GradientDrawable().apply {
                         cornerRadius = dp(22).toFloat()
@@ -1346,7 +1347,7 @@ class CustomizationPickerFragment :
                 }
                 tabs.addView(
                     tab,
-                    LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { setMargins(dp(6), 0, dp(6), 0) },
+                    LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { setMargins(dp(4), 0, dp(4), 0) },
                 )
             }
             paintTabs()
