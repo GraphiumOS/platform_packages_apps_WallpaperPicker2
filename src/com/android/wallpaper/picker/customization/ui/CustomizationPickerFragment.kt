@@ -1222,6 +1222,13 @@ class CustomizationPickerFragment :
             lifecycleOwner = viewLifecycleOwner,
         )
         header.addView(host, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        // The original pager is kept out of sight whatever the editor does to it
+        rootView.findViewById<View>(R.id.preview_pager)?.let { pager ->
+            pager.viewTreeObserver.addOnPreDrawListener {
+                if (pager.alpha != 0f) pager.alpha = 0f
+                true
+            }
+        }
         show(customizationPickerViewModel.selectedPreviewScreen.value)
 
         // The original rows are not shown, on either screen: the tabs press them instead. They get

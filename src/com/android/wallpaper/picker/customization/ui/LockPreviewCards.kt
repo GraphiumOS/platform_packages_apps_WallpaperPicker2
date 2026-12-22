@@ -332,6 +332,8 @@ class LockPreviewCards(
             val wall = walls[position]
             val (width, height) = cardSize()
             holder.frame.layoutParams = FrameLayout.LayoutParams(width, height, Gravity.CENTER)
+            // The row item is as wide as a card now is, which may be less than when it was made
+            holder.itemView.layoutParams = RecyclerView.LayoutParams(itemWidth(cards.width), MATCH_PARENT)
             holder.key = wall.key
             holder.bitmap = cache.get(wall.key)
             holder.colors = holder.bitmap?.let { WallpaperColors.fromBitmap(it) }
