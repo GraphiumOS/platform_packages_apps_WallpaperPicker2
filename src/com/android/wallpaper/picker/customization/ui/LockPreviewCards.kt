@@ -302,8 +302,8 @@ class LockPreviewCards(
             if (isLock) {
                 layoutClock(w, h)
                 val bottom = (h * 0.03f).toInt()
-                val button = (w * 0.16f).toInt()
-                val pad = (w * 0.04f).toInt()
+                val button = (w * 0.17f).toInt()
+                val pad = (w * 0.025f).toInt()
                 for ((view, start) in listOf(left to true, right to false)) {
                     (view.layoutParams as FrameLayout.LayoutParams).apply {
                         width = button
