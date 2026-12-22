@@ -882,6 +882,6 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
         /** The corner radius of a card, in dp. */
         private const val CORNER_RADIUS = 48
         /** How much of the screen's height the bottom sheet takes. */
-        private const val SHEET_HEIGHT = 0.4f
+        private const val SHEET_HEIGHT = 0.36f
     }
 }
