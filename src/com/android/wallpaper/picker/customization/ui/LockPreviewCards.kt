@@ -324,7 +324,10 @@ class LockPreviewCards(
         val aspect = metrics.heightPixels.toFloat() / metrics.widthPixels
         var width = (cards.width * CARD_WIDTH).toInt()
         var height = (width * aspect).toInt()
-        val limit = (cards.height * CARD_HEIGHT).toInt()
+        // The card has one size, whichever tab is open (the Wallpaper tab's size at the start); a
+        // smaller space only makes it smaller than that
+        val fixed = (metrics.heightPixels * FIXED_CARD_HEIGHT).toInt()
+        val limit = minOf((cards.height * CARD_HEIGHT).toInt(), fixed)
         if (height > limit) {
             height = limit
             width = (height / aspect).toInt()
@@ -638,6 +641,7 @@ class LockPreviewCards(
     }
 
     companion object {
+        private const val FIXED_CARD_HEIGHT = 0.41f
         private const val GRAPHIUM_PACKAGE = "com.graphium.wallpapers"
         private const val SOURCE_ALL = 0
         private const val SOURCE_GRAPHIUM = 1
