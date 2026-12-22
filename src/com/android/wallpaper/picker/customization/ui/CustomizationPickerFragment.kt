@@ -1211,8 +1211,8 @@ class CustomizationPickerFragment :
             gravity = Gravity.CENTER_HORIZONTAL
             isClickable = true
             addView(stack, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-            addView(tabs, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { setMargins(0, dp(6), 0, dp(18)) })
-            addView(sourcesHolder, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(0, 0, 0, dp(24)) })
+            addView(tabs, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { setMargins(0, 0, 0, 0) })
+            addView(sourcesHolder, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(0, 0, 0, 0) })
         }
         // It covers the original pager, in the colour of the page
         ColorUpdateBinder.bind(
