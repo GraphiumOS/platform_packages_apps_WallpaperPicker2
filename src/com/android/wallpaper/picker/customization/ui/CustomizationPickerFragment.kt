@@ -1227,34 +1227,23 @@ class CustomizationPickerFragment :
         rootView.findViewById<View>(R.id.preview_pager)?.visibility = View.GONE
         val startScreen = customizationPickerViewModel.selectedPreviewScreen.value
         show(startScreen)
-        // The Wallpaper tab is the one that is open at the start (the sources card under the slider).
-        // What is picked in a panel (a clock, a colour, a shortcut) is applied at once: the editor's
-        // own Apply is pressed when it has something to apply, and then the same tab is opened
-        // again, so the previews follow every pick and the panel stays.
-        var applying = false
-        lateinit var autoApply: Runnable
-        autoApply = Runnable {
-            val apply = rootView.findViewById<ApplyButton>(R.id.apply_button)
-            val open =
-                customizationPickerViewModel.customizationOptionsViewModel.selectedOption.value != null
-            if (!applying && open && apply != null && apply.isEnabled) {
-                applying = true
-                val word = activeWord
-                apply.performClick()
-                rootView.postDelayed(
-                    {
-                        lock.rerenderPreviews()
-                        home.rerenderPreviews()
-                        // The editor put the panel away when it applied: the same one again
-                        if (word != null) rowWith(word)?.performClick()
-                        applying = false
-                    },
-                    450,
-                )
+        // The Wallpaper tab is the one that is open at the start (the sources card under the tabs).
+        // A pick in a panel (a clock, a colour, a shortcut) is shown in the previews as it is made,
+        // without applying: the editor's own Apply stays for the end. When the previews do not
+        // follow on their own, they are made again a moment after a touch in the panel.
+        rootView.findViewById<View>(R.id.apply_button)?.let { apply ->
+            var wasEnabled = apply.isEnabled
+            lateinit var watch: Runnable
+            watch = Runnable {
+                if (apply.isEnabled != wasEnabled) {
+                    wasEnabled = apply.isEnabled
+                    lock.rerenderPreviews()
+                    home.rerenderPreviews()
+                }
+                if (isAdded) rootView.postDelayed(watch, 1500)
             }
-            if (isAdded) rootView.postDelayed(autoApply, 150)
+            rootView.postDelayed(watch, 1500)
         }
-        rootView.postDelayed(autoApply, 1000)
 
         // The original rows are not shown, on either screen: the tabs press them instead. They get
         // no height (the editor changes their visibility, but not their size).
