@@ -1163,6 +1163,10 @@ class CustomizationPickerFragment :
         }
         var openGeneration = 0
         var suppressReopen = false
+        fun panelVisible(): Boolean {
+            val sheet = rootView.findViewById<View>(R.id.customization_option_floating_sheet_container)
+            return sheet != null && sheet.isShown && sheet.height > dp(80) && sheet.alpha > 0.9f
+        }
         fun applyIfEdited(): Boolean {
             val apply = rootView.findViewById<ApplyButton>(R.id.apply_button)
             if (apply != null && apply.isEnabled && apply.visibility == View.VISIBLE) {
@@ -1180,8 +1184,19 @@ class CustomizationPickerFragment :
                 val word = activeWord ?: return
                 if (optionOpen()) {
                     if (openedWord == word) {
-                        // Once more a moment later: an Apply may have been putting it away
-                        if (!verified) rootView.postDelayed({ step(tries + 1, true) }, 1000)
+                        if (panelVisible()) {
+                            // Once more a moment later: an Apply may have been putting it away
+                            if (!verified) rootView.postDelayed({ step(tries + 1, true) }, 1000)
+                            return
+                        }
+                        // The editor says it is open but the panel is not on the screen (it was asked
+                        // while the last one was still going away): wait, and if it does not come,
+                        // put it away and ask again
+                        if (tries > 8) {
+                            closeOption()
+                            openedWord = null
+                        }
+                        rootView.postDelayed({ step(tries + 1) }, 600)
                         return
                     }
                     // Another panel is open: it is put away first
@@ -1230,7 +1245,7 @@ class CustomizationPickerFragment :
                             rootView.postDelayed({ pendingDiscard?.onDiscard?.invoke() }, 150)
                         }
                         openedWord = null
-                        rootView.postDelayed({ goTo() }, 500)
+                        rootView.postDelayed({ goTo() }, 1200)
                     }
                     .setOnCancelListener { /* the tab stays as it is */ }
                     .show()
