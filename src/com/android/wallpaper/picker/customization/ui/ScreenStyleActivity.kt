@@ -381,8 +381,8 @@ class ScreenStyleActivity : Activity() {
 
         init {
             workspaceSurface.setZOrderMediaOverlay(true)
-            wallpaperSurface.cornerRadius = dp(28).toFloat()
-            workspaceSurface.cornerRadius = dp(28).toFloat()
+            wallpaperSurface.cornerRadius = dp(CORNER_RADIUS).toFloat()
+            workspaceSurface.cornerRadius = dp(CORNER_RADIUS).toFloat()
             frame.addView(wallpaperSurface, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             frame.addView(workspaceSurface, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             wallpaperSurface.holder.addCallback(
@@ -531,6 +531,11 @@ class ScreenStyleActivity : Activity() {
             child.pivotY = child.height / 2f
             child.scaleX = scale
             child.scaleY = scale
+            // Three live previews at most: the centre one and one on each side. A card that is
+            // further away gives its preview back (its surface goes away), and gets one when
+            // it comes near.
+            (cards.getChildViewHolder(child) as? CardHolder)?.workspaceSurface?.visibility =
+                if (distance <= LIVE_DISTANCE) View.VISIBLE else View.INVISIBLE
         }
     }
 
@@ -626,5 +631,9 @@ class ScreenStyleActivity : Activity() {
         private const val CARD_MARGIN = 16
         private const val CARD_HEIGHT = 0.96f
         private const val SIDE_SHRINK = 0.1f
+        /** The corner radius of a card, in dp. */
+        private const val CORNER_RADIUS = 48
+        /** Only the card in the middle and the one on each side have a live preview. */
+        private const val LIVE_DISTANCE = 1.3f
     }
 }
