@@ -1180,7 +1180,17 @@ class CustomizationPickerFragment :
             }
         }
         fun paintTabs() {
-            for (i in 0 until tabs.childCount) tabs.getChildAt(i).alpha = if (i == activeTab) 1f else 0.55f
+            // The tab that is open is the strong one (bold, with an outline); the others are lighter
+            for (i in 0 until tabs.childCount) {
+                val tab = tabs.getChildAt(i) as? TextView ?: continue
+                val open = i == activeTab
+                tab.alpha = if (open) 1f else 0.85f
+                tab.setTypeface(null, if (open) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+                (tab.background as? android.graphics.drawable.GradientDrawable)?.setStroke(
+                    if (open) dp(2) else 0,
+                    Color.argb(160, 128, 128, 128),
+                )
+            }
         }
         // The row the editor has open, as far as the tabs know. The editor opens one panel at a time,
         // and changing from one to another goes through closing: an edited panel is applied first
