@@ -197,11 +197,19 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
                 listOf(
                     R.string.wallpaper_style_wallpaper to "wallpaper",
                     R.string.wallpaper_style_clock to "clock",
+                    R.string.wallpaper_style_colors to "colors",
                     R.string.wallpaper_style_cocoon to "cocoon",
                     R.string.wallpaper_style_shortcuts to "quick_affordances",
+                    R.string.wallpaper_style_notifications to "lock_notifications",
+                    R.string.wallpaper_style_more to "more_lock",
                 )
             } else {
-                listOf(R.string.wallpaper_style_wallpaper to "wallpaper", R.string.wallpaper_style_icons to "icons")
+                listOf(
+                    R.string.wallpaper_style_wallpaper to "wallpaper",
+                    R.string.wallpaper_style_colors to "colors",
+                    R.string.wallpaper_style_icons to "icons",
+                    R.string.wallpaper_style_grid to "grid",
+                )
             }
         names.forEachIndexed { index, (name, destination) ->
             features.addView(

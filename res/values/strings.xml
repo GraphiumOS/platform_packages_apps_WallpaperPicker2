@@ -44,6 +44,10 @@
     <string name="wallpaper_style_clock">Clock</string>
     <string name="wallpaper_style_cocoon">Cocoon</string>
     <string name="wallpaper_style_icons">Icons</string>
+    <string name="wallpaper_style_colors">Colors</string>
+    <string name="wallpaper_style_grid">Grid</string>
+    <string name="wallpaper_style_notifications">Notifications</string>
+    <string name="wallpaper_style_more">More</string>
     <string name="wallpaper_style_cocoon_off">Off</string>
     <string name="wallpaper_style_cocoon_water">Water</string>
     <string name="wallpaper_style_cocoon_simple">Simple</string>
