@@ -1081,6 +1081,8 @@ class CustomizationPickerFragment :
         stack.addView(home, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
         val pills = ArrayList<TextView>()
+        // The tabs are made further down; the switch above only needs them to show or hide them
+        var tabsView: View? = null
         fun show(screen: Screen) {
             lock.visibility = if (screen == Screen.LOCK_SCREEN) View.VISIBLE else View.INVISIBLE
             home.visibility = if (screen == Screen.HOME_SCREEN) View.VISIBLE else View.INVISIBLE
@@ -1088,7 +1090,7 @@ class CustomizationPickerFragment :
                 val on = (i == 0) == (screen == Screen.LOCK_SCREEN)
                 pill.alpha = if (on) 1f else 0.55f
             }
-            tabs.visibility = if (screen == Screen.LOCK_SCREEN) View.VISIBLE else View.GONE
+            tabsView?.visibility = if (screen == Screen.LOCK_SCREEN) View.VISIBLE else View.GONE
             customizationPickerViewModel.selectPreviewScreen(screen)
         }
         listOf(R.string.lock_screen_tab to Screen.LOCK_SCREEN, R.string.home_screen_tab to Screen.HOME_SCREEN)
@@ -1115,6 +1117,7 @@ class CustomizationPickerFragment :
         // The tabs of the lock screen: Wallpaper (the sources drop-down), Clock and Shortcuts. The
         // clock and shortcuts are the original rows, pressed from here; the same tab again hides.
         val tabs = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        tabsView = tabs
         val tabViews = ArrayList<TextView>()
         var activeTab = 0
         val lockRows = { rootView.findViewById<ViewGroup>(R.id.lock_customization_option_container) }
