@@ -41,7 +41,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.view.Outline
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
@@ -106,7 +105,7 @@ class LockPreviewCards(
                     var n = 0
                     while (c.moveToNext() && n < MAX_DEVICE) {
                         val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, c.getLong(0))
-                        allWalls.add(Wall("d:${c.getLong(0)}", c.context.getString(1) ?: "", SOURCE_DEVICE, uri = uri))
+                        allWalls.add(Wall("d:${c.getLong(0)}", c.getString(1) ?: "", SOURCE_DEVICE, uri = uri))
                         n++
                     }
                 }
