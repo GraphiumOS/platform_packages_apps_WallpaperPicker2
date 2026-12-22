@@ -61,11 +61,29 @@ class DefaultToolbarBinder @Inject constructor() : ToolbarBinder {
         )
 
         ColorUpdateBinder.bind(
-            setColor = { color -> navButton.setTextColor(color) },
+            setColor = { color -> navButton.iconTint = ColorStateList.valueOf(color) },
             color = colorUpdateViewModel.colorOnSurfaceVariant,
             shouldAnimate = { true },
             lifecycleOwner = lifecycleOwner,
         )
-        // The button is Cancel on every screen: it leaves, or closes the option that is open.
+
+        lifecycleOwner.lifecycleScope.launch {
+            lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    viewModel.selectedOption.collect {
+                        navButton.apply {
+                            if (it == null) {
+                                setIconResource(R.drawable.ic_arrow_back_24dp)
+                                contentDescription =
+                                    context.getString(R.string.bottom_action_bar_back)
+                            } else {
+                                navButton.setIconResource(R.drawable.ic_close_24dp)
+                                contentDescription = context.getString(R.string.close)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

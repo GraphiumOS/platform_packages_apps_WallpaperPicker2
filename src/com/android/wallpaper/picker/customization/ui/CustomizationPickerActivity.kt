@@ -200,16 +200,12 @@ class CustomizationPickerActivity :
                 // Standard Routing: Load the main Home screen (passing down the destination if one
                 // was specified)
                 args.putString(KEY_DESTINATION, destination)
-                pickerArgs = args
-                if (destination == null && !intent.getBooleanExtra(ScreenStyleActivity.KEY_SKIP_SPLIT, false)) {
-                    // Graphium: the first page splits the lock screen and the home screen.
-                    supportFragmentManager
-                        .beginTransaction()
-                        .add(R.id.fragment_container, ScreenSplitFragment())
-                        .commit()
-                } else {
-                    showPicker()
-                }
+                val homeFragment = CustomizationPickerFragment().apply { arguments = args }
+
+                supportFragmentManager
+                    .beginTransaction()
+                    .add(R.id.fragment_container, homeFragment, CUSTOMIZATION_PICKER_FRAGMENT_TAG)
+                    .commit()
             }
         }
     }
