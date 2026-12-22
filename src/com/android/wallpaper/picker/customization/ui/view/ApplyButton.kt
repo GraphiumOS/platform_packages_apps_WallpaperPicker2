@@ -83,6 +83,14 @@ class ApplyButton(context: Context, attrs: AttributeSet?) : FrameLayout(context,
         }
     }
 
+    /** Called just before the button's click is handled, to apply what is outside the editor. */
+    var onBeforeClick: (() -> Unit)? = null
+
+    override fun performClick(): Boolean {
+        onBeforeClick?.invoke()
+        return super.performClick()
+    }
+
     fun setApplyButtonTextColor(color: Int) {
         text.setTextColor(color)
     }

@@ -25,8 +25,11 @@ import android.provider.Settings
 import android.stats.style.StyleEnums
 import android.view.LayoutInflater
 import android.view.SurfaceView
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.ViewGroup.MarginLayoutParams
 import android.view.ViewStub
 import android.view.accessibility.AccessibilityEvent
@@ -34,6 +37,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeProvider
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toolbar
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.addCallback
@@ -79,6 +83,7 @@ import com.android.wallpaper.picker.common.preview.ui.binder.WorkspaceBinder
 import com.android.wallpaper.picker.customization.ui.CustomizationPickerActivity.ActivityEnterAnimationCallback
 import com.android.wallpaper.picker.customization.ui.CustomizationPickerActivity.Companion.CUSTOMIZATION_PICKER_ACTIVITY_TASK_ID
 import com.android.wallpaper.picker.customization.ui.binder.ColorUpdateBinder
+import com.android.wallpaper.picker.customization.ui.view.ApplyButton
 import com.android.wallpaper.picker.customization.ui.binder.CustomizationOptionsBinder
 import com.android.wallpaper.picker.customization.ui.binder.CustomizationPickerBinder2
 import com.android.wallpaper.picker.customization.ui.binder.CustomizationPickerBinder2.CustomizationPickerBinding
@@ -462,6 +467,7 @@ class CustomizationPickerFragment :
             previewPagerViews = previewPagerViews,
             isFirstBinding = savedInstanceState == null,
         )
+        installWallpaperSlider(view)
 
         // Inflate the views of customization options only when options data is ready.
         viewLifecycleOwner.lifecycleScope.launch {
@@ -1035,6 +1041,100 @@ class CustomizationPickerFragment :
         customizationPickerBinding = null
         super.onDestroyView()
         onBackPressedCallback?.remove()
+    }
+
+    private var lockCards: LockPreviewCards? = null
+    private var homeCards: LockPreviewCards? = null
+    private var browsingLock = true
+
+    private val browsePicker =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            uri?.let { (if (browsingLock) lockCards else homeCards)?.onBrowsed(it) }
+        }
+
+    /**
+     * Graphium: the original pager of the lock screen and home screen previews is covered by a
+     * slider of the wallpapers, each with the real preview of the screen on it. A switch at the
+     * top chooses between the lock screen and the home screen. What the cards chose is applied
+     * together with the editor's own Apply.
+     */
+    private fun installWallpaperSlider(rootView: View) {
+        val ctx = requireContext()
+        val header: ViewGroup = rootView.requireViewById(R.id.preview_header)
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
+
+        val lock = LockPreviewCards(ctx, true) {
+            browsingLock = true
+            browsePicker.launch(arrayOf("image/*"))
+        }
+        val home = LockPreviewCards(ctx, false) {
+            browsingLock = false
+            browsePicker.launch(arrayOf("image/*"))
+        }
+        lockCards = lock
+        homeCards = home
+
+        val switch = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        val stack = FrameLayout(ctx)
+        stack.addView(lock, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        stack.addView(home, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+
+        val pills = ArrayList<TextView>()
+        fun show(screen: Screen) {
+            lock.visibility = if (screen == Screen.LOCK_SCREEN) View.VISIBLE else View.INVISIBLE
+            home.visibility = if (screen == Screen.HOME_SCREEN) View.VISIBLE else View.INVISIBLE
+            pills.forEachIndexed { i, pill ->
+                val on = (i == 0) == (screen == Screen.LOCK_SCREEN)
+                pill.alpha = if (on) 1f else 0.55f
+            }
+            customizationPickerViewModel.selectPreviewScreen(screen)
+        }
+        listOf(R.string.lock_screen_tab to Screen.LOCK_SCREEN, R.string.home_screen_tab to Screen.HOME_SCREEN)
+            .forEach { (label, screen) ->
+                val pill = TextView(ctx).apply {
+                    setText(label)
+                    textSize = 15f
+                    setTextColor(Color.WHITE)
+                    setPadding(dp(18), dp(8), dp(18), dp(8))
+                    gravity = Gravity.CENTER
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius = dp(22).toFloat()
+                        setColor(Color.argb(60, 128, 128, 128))
+                    }
+                    setOnClickListener { show(screen) }
+                }
+                pills.add(pill)
+                switch.addView(
+                    pill,
+                    LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { setMargins(dp(6), 0, dp(6), 0) },
+                )
+            }
+
+        val host = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            isClickable = true
+            addView(switch, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { setMargins(0, dp(4), 0, dp(4)) })
+            addView(stack, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        }
+        // It covers the original pager, in the colour of the page
+        ColorUpdateBinder.bind(
+            setColor = { color -> host.setBackgroundColor(color) },
+            color = colorUpdateViewModel.colorSurfaceContainer,
+            shouldAnimate = { false },
+            lifecycleOwner = viewLifecycleOwner,
+        )
+        header.addView(host, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        show(customizationPickerViewModel.selectedPreviewScreen.value)
+
+        // The editor's Apply also sets the wallpapers the cards chose, and makes the previews again
+        rootView.findViewById<ApplyButton>(R.id.apply_button)?.onBeforeClick = {
+            lock.applyWallpaper {}
+            home.applyWallpaper {}
+            lock.rerenderPreviews(1500)
+            home.rerenderPreviews(1500)
+        }
     }
 
     private fun setupToolbar(toolbarContainer: ConstraintLayout) {

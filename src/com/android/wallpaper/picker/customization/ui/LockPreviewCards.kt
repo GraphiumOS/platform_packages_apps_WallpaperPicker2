@@ -1,0 +1,572 @@
+/*
+ * Copyright (C) 2026 GraphiumOS
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.android.wallpaper.picker.customization.ui
+
+import android.app.WallpaperColors
+import android.app.WallpaperManager
+import android.content.ContentUris
+import android.content.Context
+import android.content.res.XmlResourceParser
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ImageDecoder
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Bundle
+import android.os.Message
+import android.provider.MediaStore
+import android.util.LruCache
+import android.util.Size
+import android.view.Gravity
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.Outline
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.core.os.bundleOf
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.LinearSnapHelper
+import androidx.recyclerview.widget.RecyclerView
+import com.android.wallpaper.R
+import com.android.wallpaper.model.Screen
+import com.android.wallpaper.util.PreviewUtils
+import com.android.wallpaper.util.SurfaceViewUtils
+import java.util.concurrent.Executors
+import kotlin.math.abs
+import kotlin.math.min
+
+/**
+ * The wallpapers as a row of cards with the real preview of the lock screen or home screen over
+ * each, and a row of sources under it. The preview moves with its card; the cards in view and the
+ * ones about to slide in have theirs ready. It is used by Wallpaper & style in place of the
+ * original pager of two previews.
+ */
+class LockPreviewCards(
+    context: Context,
+    private val isLock: Boolean,
+    /** Asked to open the file browser; the picture comes back through [onBrowsed]. */
+    private val onBrowse: () -> Unit,
+) : LinearLayout(context) {
+
+    private class Wall(
+        val key: String,
+        val label: String,
+        val source: Int,
+        val resName: String? = null,
+        val uri: Uri? = null,
+    )
+
+    private fun collectWalls() {
+        allWalls.add(Wall("current", context.getString(R.string.wallpaper_style_current), SOURCE_CURRENT))
+        try {
+            val res = context.packageManager.getResourcesForApplication(GRAPHIUM_PACKAGE)
+            val xml = res.getXml(res.getIdentifier("wallpapers", "xml", GRAPHIUM_PACKAGE))
+            while (xml.next() != XmlResourceParser.END_DOCUMENT) {
+                if (xml.eventType == XmlResourceParser.START_TAG && xml.name == "static-wallpaper") {
+                    val id = xml.getAttributeValue(null, "id") ?: continue
+                    allWalls.add(Wall("g:$id", id.removePrefix("wall_"), SOURCE_GRAPHIUM, resName = id))
+                }
+            }
+        } catch (e: Exception) {
+            // Without the Graphium wallpapers the list has only the other sources.
+        }
+        try {
+            context.contentResolver
+                .query(
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                    arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.DISPLAY_NAME),
+                    null,
+                    null,
+                    "${MediaStore.Images.Media.DATE_ADDED} DESC",
+                )
+                ?.use { c ->
+                    var n = 0
+                    while (c.moveToNext() && n < MAX_DEVICE) {
+                        val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, c.getLong(0))
+                        allWalls.add(Wall("d:${c.getLong(0)}", c.context.getString(1) ?: "", SOURCE_DEVICE, uri = uri))
+                        n++
+                    }
+                }
+        } catch (e: Exception) {
+            // No access to the pictures: only Graphium's wallpapers are offered.
+        }
+        applyFilter(SOURCE_ALL)
+    }
+
+    private fun applyFilter(source: Int) {
+        filter = source
+        walls = ArrayList(allWalls.filter { it.source == SOURCE_CURRENT || source == SOURCE_ALL || it.source == source })
+        pendingWall = walls.firstOrNull()
+        if (cardsReady) {
+            cards.adapter?.notifyDataSetChanged()
+            cards.scrollToPosition(0)
+            cards.post { arrange() }
+            buildChips()
+        }
+    }
+
+    private fun bitmapOf(wall: Wall, width: Int, height: Int): Bitmap? {
+        return try {
+            when (wall.source) {
+                SOURCE_GRAPHIUM -> {
+                    val res = context.packageManager.getResourcesForApplication(GRAPHIUM_PACKAGE)
+                    val id = res.getIdentifier(wall.resName, "drawable", GRAPHIUM_PACKAGE)
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeResource(res, id, bounds)
+                    var sample = 1
+                    while (bounds.outWidth / (sample * 2) >= width) sample *= 2
+                    BitmapFactory.decodeResource(res, id, BitmapFactory.Options().apply { inSampleSize = sample })
+                }
+                SOURCE_DEVICE ->
+                    try {
+                        context.contentResolver.loadThumbnail(wall.uri!!, Size(width, height), null)
+                    } catch (e: Exception) {
+                        ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, wall.uri!!)) { d, info, _ ->
+                            d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                            d.setTargetSampleSize((info.size.width / width).coerceAtLeast(1))
+                        }
+                    }
+                else -> {
+                    val manager = WallpaperManager.getInstance(context)
+                    val flag = if (isLock) WallpaperManager.FLAG_LOCK else WallpaperManager.FLAG_SYSTEM
+                    val own =
+                        try {
+                            manager.getWallpaperFile(flag)?.use {
+                                BitmapFactory.decodeFileDescriptor(it.fileDescriptor, null,
+                                    BitmapFactory.Options().apply { inSampleSize = 2 })
+                            }
+                        } catch (e: Exception) {
+                            null
+                        }
+                    if (own != null) return own
+                    val drawable = manager.drawable ?: return null
+                    val bitmap = Bitmap.createBitmap(
+                        drawable.intrinsicWidth.coerceAtLeast(1), drawable.intrinsicHeight.coerceAtLeast(1),
+                        Bitmap.Config.ARGB_8888)
+                    drawable.setBounds(0, 0, bitmap.width, bitmap.height)
+                    drawable.draw(Canvas(bitmap))
+                    bitmap
+                }
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun fullBitmap(wall: Wall): Bitmap? =
+        when (wall.source) {
+            SOURCE_DEVICE ->
+                try {
+                    ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, wall.uri!!)) { d, _, _ ->
+                        d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    }
+                } catch (e: Exception) {
+                    null
+                }
+            else -> bitmapOf(wall, 2400, 4800)
+        }
+
+    // ---- The cards ------------------------------------------------------------------------
+
+    /**
+     * One card: the wallpaper on one surface and the screen's preview on another above it. The
+     * preview moves with the card. The cards in view and the ones about to slide in have a live
+     * preview, so a new card is ready before it arrives; the others give theirs back.
+     */
+    private inner class CardHolder(item: FrameLayout, val frame: FrameLayout) : RecyclerView.ViewHolder(item) {
+        val wallpaperSurface = SurfaceView(frame.context)
+        val workspaceSurface = SurfaceView(frame.context)
+        var key: String? = null
+        var bitmap: Bitmap? = null
+        var colors: WallpaperColors? = null
+        private var callback: Message? = null
+        private var alive = false
+        private var generation = 0
+        // All the surfaces of this window share one host token, and the lock screen keeps only
+        // one preview for a token: each card has a token of its own.
+        private val token = android.os.Binder()
+
+        init {
+            workspaceSurface.setZOrderMediaOverlay(true)
+            wallpaperSurface.cornerRadius = dp(CORNER_RADIUS).toFloat()
+            workspaceSurface.cornerRadius = dp(CORNER_RADIUS).toFloat()
+            frame.addView(wallpaperSurface, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            frame.addView(workspaceSurface, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            wallpaperSurface.holder.addCallback(
+                object : SurfaceHolder.Callback {
+                    override fun surfaceCreated(holder: SurfaceHolder) = drawWallpaper()
+
+                    override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, ht: Int) = drawWallpaper()
+
+                    override fun surfaceDestroyed(holder: SurfaceHolder) {}
+                }
+            )
+            workspaceSurface.holder.addCallback(
+                object : SurfaceHolder.Callback {
+                    override fun surfaceCreated(holder: SurfaceHolder) {}
+
+                    // The size is known here; asking before it would render a preview of no size
+                    override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, ht: Int) = renderPreview()
+
+                    override fun surfaceDestroyed(holder: SurfaceHolder) = releasePreview()
+                }
+            )
+        }
+
+        fun drawWallpaper() {
+            val image = bitmap ?: return
+            val holder = wallpaperSurface.holder
+            if (!holder.surface.isValid) return
+            val canvas = holder.lockCanvas() ?: return
+            try {
+                val w = canvas.width.toFloat()
+                val h = canvas.height.toFloat()
+                val scale = maxOf(w / image.width, h / image.height)
+                val matrix = Matrix().apply {
+                    postScale(scale, scale)
+                    postTranslate((w - image.width * scale) / 2f, (h - image.height * scale) / 2f)
+                }
+                canvas.drawColor(Color.DKGRAY)
+                canvas.drawBitmap(image, matrix, Paint(Paint.FILTER_BITMAP_FLAG))
+            } finally {
+                holder.unlockCanvasAndPost(canvas)
+            }
+        }
+
+        fun renderPreview() {
+            // Asked for once the wallpaper is known (for its colours) and the surface has a size
+            if (alive || colors == null || !previewUtils.supportsPreview()) return
+            if (!workspaceSurface.holder.surface.isValid || workspaceSurface.holder.surfaceFrame.isEmpty) return
+            alive = true
+            val mine = ++generation
+            val frameSize = workspaceSurface.holder.surfaceFrame
+            val extras = bundleOf(
+                SurfaceViewUtils.KEY_VIEW_WIDTH to frameSize.width(),
+                SurfaceViewUtils.KEY_VIEW_HEIGHT to frameSize.height(),
+            )
+            extras.putParcelable(SurfaceViewUtils.KEY_WALLPAPER_COLORS, colors)
+            extras.putBinder(SurfaceViewUtils.KEY_HOST_TOKEN, token)
+            workspaceSurface.display?.let { extras.putInt(SurfaceViewUtils.KEY_DISPLAY_ID, it.displayId) }
+            previewUtils.renderPreview(
+                SurfaceViewUtils.createSurfaceViewRequest(workspaceSurface, extras),
+                object : PreviewUtils.WorkspacePreviewCallback {
+                    override fun onPreviewRendered(resultBundle: Bundle?) {
+                        if (resultBundle == null) return
+                        val surfacePackage = SurfaceViewUtils.getSurfacePackage(resultBundle)
+                        if (!alive || mine != generation) {
+                            // Recycled or asked again meanwhile: hand the preview back at once.
+                            surfacePackage?.release()
+                            previewUtils.cleanUp(SurfaceViewUtils.getCallback(resultBundle))
+                            return
+                        }
+                        surfacePackage?.let { workspaceSurface.setChildSurfacePackage(it) }
+                        callback = SurfaceViewUtils.getCallback(resultBundle)
+                    }
+                },
+            )
+        }
+
+        fun releasePreview() {
+            alive = false
+            generation++
+            previewUtils.cleanUp(callback)
+            callback = null
+        }
+    }
+
+    private fun cardSize(): Pair<Int, Int> {
+        val metrics = context.resources.displayMetrics
+        val aspect = metrics.heightPixels.toFloat() / metrics.widthPixels
+        var width = (cards.width * CARD_WIDTH).toInt()
+        var height = (width * aspect).toInt()
+        val limit = (cards.height * CARD_HEIGHT).toInt()
+        if (height > limit) {
+            height = limit
+            width = (height / aspect).toInt()
+        }
+        return width to height
+    }
+
+    private inner class CardAdapter : RecyclerView.Adapter<CardHolder>() {
+        override fun getItemCount() = walls.size
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): CardHolder {
+            val item = FrameLayout(parent.context)
+            item.clipChildren = false
+            val frame = FrameLayout(parent.context)
+            item.addView(frame, FrameLayout.LayoutParams(0, 0, Gravity.CENTER))
+            item.layoutParams = RecyclerView.LayoutParams(itemWidth(parent.width), MATCH_PARENT)
+            return CardHolder(item, frame)
+        }
+
+        override fun onBindViewHolder(holder: CardHolder, position: Int) {
+            val wall = walls[position]
+            val (width, height) = cardSize()
+            holder.frame.layoutParams = FrameLayout.LayoutParams(width, height, Gravity.CENTER)
+            holder.key = wall.key
+            holder.bitmap = cache.get(wall.key)
+            holder.colors = holder.bitmap?.let { WallpaperColors.fromBitmap(it) }
+            holder.drawWallpaper()
+            holder.renderPreview()
+            if (holder.bitmap == null) {
+                io.execute {
+                    val loaded = bitmapOf(wall, width, height) ?: return@execute
+                    cache.put(wall.key, loaded)
+                    post {
+                        if (holder.key == wall.key) {
+                            holder.bitmap = loaded
+                            holder.colors = WallpaperColors.fromBitmap(loaded)
+                            holder.drawWallpaper()
+                            holder.renderPreview()
+                        }
+                    }
+                }
+            }
+        }
+
+        override fun onViewRecycled(holder: CardHolder) {
+            // Gives the preview back to SystemUI or the launcher
+            holder.releasePreview()
+            holder.bitmap = null
+            holder.colors = null
+            holder.key = null
+        }
+    }
+
+    /** A card and the margin after it: how far apart the cards sit. */
+    private fun itemWidth(@Suppress("UNUSED_PARAMETER") total: Int) = cardSize().first + dp(CARD_MARGIN)
+
+    private fun refitCards() {
+        if (cards.width <= 0 || cards.height <= 0) return
+        cards.setPadding(itemPad(), 0, itemPad(), 0)
+        cards.adapter?.notifyDataSetChanged()
+        cards.scrollToPosition(centerPosition().coerceAtLeast(0))
+    }
+
+    private fun itemPad() = ((cards.width - itemWidth(cards.width)) / 2).coerceAtLeast(0)
+
+    /** The front card is a little bigger than the ones beside it. */
+    private fun arrange() {
+        val middle = cards.width / 2f
+        for (i in 0 until cards.childCount) {
+            val child = cards.getChildAt(i)
+            val x = (child.left + child.right) / 2f - middle
+            val distance = abs(x) / itemWidth(cards.width)
+            val scale = 1f - SIDE_SHRINK * min(distance, 1f)
+            child.pivotX = child.width / 2f
+            child.pivotY = child.height / 2f
+            child.scaleX = scale
+            child.scaleY = scale
+            // The centre card, the ones beside it and the one about to slide in have a live
+            // preview; a card further away gives its preview back.
+            (cards.getChildViewHolder(child) as? CardHolder)?.workspaceSurface?.visibility =
+                if (distance <= LIVE_DISTANCE) View.VISIBLE else View.INVISIBLE
+        }
+    }
+
+    private fun centerPosition(): Int {
+        val middle = cards.width / 2f
+        var best = RecyclerView.NO_POSITION
+        var bestDistance = Float.MAX_VALUE
+        for (i in 0 until cards.childCount) {
+            val child = cards.getChildAt(i)
+            val d = abs((child.left + child.right) / 2f - middle)
+            if (d < bestDistance) {
+                bestDistance = d
+                best = cards.getChildAdapterPosition(child)
+            }
+        }
+        return best
+    }
+
+
+    private val io = Executors.newFixedThreadPool(2)
+    private val cache = object : LruCache<String, Bitmap>(12) {}
+    private val allWalls = ArrayList<Wall>()
+    private var walls = ArrayList<Wall>()
+    private var filter = SOURCE_ALL
+    private var pendingWall: Wall? = null
+    private var cardsReady = false
+    private val chips = LinearLayout(context).apply { orientation = HORIZONTAL }
+
+    private val previewUtils: PreviewUtils by lazy {
+        if (isLock) {
+            PreviewUtils(
+                context = context.applicationContext,
+                authority = context.getString(R.string.lock_screen_preview_provider_authority),
+                screen = Screen.LOCK_SCREEN,
+            )
+        } else {
+            PreviewUtils(
+                context = context.applicationContext,
+                authorityMetadataKey = context.getString(R.string.grid_control_metadata_name),
+                screen = Screen.HOME_SCREEN,
+            )
+        }
+    }
+
+    private val cards = RecyclerView(context)
+
+    init {
+        orientation = VERTICAL
+        cards.clipChildren = false
+        cards.clipToPadding = false
+        cards.overScrollMode = OVER_SCROLL_NEVER
+        cards.layoutManager = LinearLayoutManager(context, LinearLayoutManager.HORIZONTAL, false)
+        cards.adapter = CardAdapter()
+        LinearSnapHelper().attachToRecyclerView(cards)
+        cards.addOnScrollListener(
+            object : RecyclerView.OnScrollListener() {
+                override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) = arrange()
+
+                override fun onScrollStateChanged(rv: RecyclerView, newState: Int) {
+                    if (newState == RecyclerView.SCROLL_STATE_IDLE) {
+                        pendingWall = walls.getOrNull(centerPosition())
+                    }
+                }
+            }
+        )
+        cards.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
+            if (r - l != oldR - oldL || b - t != oldB - oldT) {
+                cards.post {
+                    refitCards()
+                    cards.postDelayed({ if (cards.paddingLeft != itemPad()) refitCards() }, 400)
+                }
+            }
+            cards.post { arrange() }
+        }
+        addView(cards, LayoutParams(MATCH_PARENT, 0, 1f))
+        val chipScroll = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(chips)
+        }
+        addView(chipScroll, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(0, dp(6), 0, dp(4)) })
+        cardsReady = true
+        collectWalls()
+        buildChips()
+    }
+
+    private fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt()
+
+    private fun buildChips() {
+        chips.removeAllViews()
+        listOf(
+            R.string.wallpaper_style_all to SOURCE_ALL,
+            R.string.wallpaper_style_graphium to SOURCE_GRAPHIUM,
+            R.string.wallpaper_style_device to SOURCE_DEVICE,
+            R.string.wallpaper_style_browse to SOURCE_BROWSE,
+        ).forEach { (label, source) ->
+            chips.addView(
+                TextView(context).apply {
+                    text = context.getString(label)
+                    textSize = 13f
+                    setPadding(dp(14), dp(7), dp(14), dp(7))
+                    gravity = Gravity.CENTER
+                    setTextColor(Color.WHITE)
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(20).toFloat()
+                        setColor(if (source == filter) Color.argb(110, 120, 180, 255) else Color.argb(40, 128, 128, 128))
+                    }
+                    setOnClickListener { if (source == SOURCE_BROWSE) onBrowse() else applyFilter(source) }
+                },
+                LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { setMargins(dp(4), 0, dp(4), 0) },
+            )
+        }
+    }
+
+    /** A picture picked in the file browser: it becomes the card after the current wallpaper. */
+    fun onBrowsed(uri: Uri) {
+        val wall = Wall("b:$uri", "", SOURCE_DEVICE, uri = uri)
+        allWalls.add(1, wall)
+        walls.add(1, wall)
+        pendingWall = wall
+        cards.adapter?.notifyDataSetChanged()
+        cards.post {
+            cards.smoothScrollToPosition(1)
+            cards.post { arrange() }
+        }
+    }
+
+    /** Makes the previews again, with what was applied meanwhile (a clock, shortcuts, Cocoon). */
+    fun rerenderPreviews(after: Long = 0L) {
+        postDelayed(
+            {
+                for (i in 0 until cards.childCount) {
+                    (cards.getChildViewHolder(cards.getChildAt(i)) as? CardHolder)?.let {
+                        it.releasePreview()
+                        it.renderPreview()
+                    }
+                }
+            },
+            after,
+        )
+    }
+
+    /** Sets the wallpaper of the card in the middle for this screen; [onDone] says if it worked. */
+    fun applyWallpaper(onDone: (Boolean) -> Unit) {
+        val wall = pendingWall
+        if (wall == null || wall.source == SOURCE_CURRENT) {
+            onDone(true)
+            return
+        }
+        val flag = if (isLock) WallpaperManager.FLAG_LOCK else WallpaperManager.FLAG_SYSTEM
+        io.execute {
+            var ok = true
+            val bitmap = fullBitmap(wall)
+            if (bitmap == null) {
+                ok = false
+            } else {
+                try {
+                    WallpaperManager.getInstance(context).setBitmap(bitmap, null, true, flag)
+                } catch (e: Exception) {
+                    ok = false
+                }
+            }
+            post { onDone(ok) }
+        }
+    }
+
+    /** Stops the loading threads. */
+    fun release() {
+        io.shutdownNow()
+    }
+
+    companion object {
+        private const val GRAPHIUM_PACKAGE = "com.graphium.wallpapers"
+        private const val SOURCE_ALL = 0
+        private const val SOURCE_GRAPHIUM = 1
+        private const val SOURCE_DEVICE = 2
+        private const val SOURCE_CURRENT = 3
+        private const val SOURCE_BROWSE = 4
+        private const val MAX_DEVICE = 60
+        private const val CARD_WIDTH = 0.62f
+        private const val CARD_MARGIN = 16
+        private const val CARD_HEIGHT = 0.98f
+        private const val SIDE_SHRINK = 0.1f
+        private const val LIVE_DISTANCE = 2.2f
+        private const val CORNER_RADIUS = 40
+    }
+}
