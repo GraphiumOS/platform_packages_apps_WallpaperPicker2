@@ -176,9 +176,9 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
                 // After this layout, so that the first and last card can sit in the middle
                 cards.post {
                     // The cards are made again at the size they now have, with the sheet up or down
-                    cards.setPadding(itemPad(), 0, itemPad(), 0)
-                    cards.adapter?.notifyDataSetChanged()
-                    cards.scrollToPosition(centerPosition().coerceAtLeast(0))
+                    refitCards()
+                    // Once more when the sheet has settled, in case the size was still moving
+                    cards.postDelayed({ if (cards.paddingLeft != itemPad()) refitCards() }, 400)
                 }
             }
             cards.post { arrange() }
@@ -329,10 +329,16 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
     }
 
     /** Takes the options panel out of the editor, once it has made it, and puts it in the sheet. */
-    private fun adoptPanel(tries: Int = 0) {
+    private fun adoptPanel(tries: Int = 0, firstSeen: Long = 0L) {
         val container = supportFragmentManager.findFragmentById(R.id.fragment_container)?.view
             ?.findViewById<ViewGroup>(R.id.customization_option_floating_sheet_container)
-        if (container != null && container.childCount > 0) {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (container != null && container.childCount > 0 && firstSeen != 0L && now - firstSeen < 900L) {
+            // The editor is still moving the panel in; moving it out now would stop that half way
+            sheetLayer.postDelayed({ adoptPanel(tries + 1, firstSeen) }, 100)
+        } else if (container != null && container.childCount > 0 && firstSeen == 0L) {
+            sheetLayer.postDelayed({ adoptPanel(tries + 1, now) }, 100)
+        } else if (container != null && container.childCount > 0) {
             (container.parent as? ViewGroup)?.removeView(container)
             container.translationY = 0f
             container.alpha = 1f
@@ -767,6 +773,13 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
 
     /** A card and the margin after it: how far apart the cards sit. */
     private fun itemWidth(@Suppress("UNUSED_PARAMETER") total: Int) = cardSize().first + dp(CARD_MARGIN)
+
+    private fun refitCards() {
+        if (cards.width <= 0 || cards.height <= 0) return
+        cards.setPadding(itemPad(), 0, itemPad(), 0)
+        cards.adapter?.notifyDataSetChanged()
+        cards.scrollToPosition(centerPosition().coerceAtLeast(0))
+    }
 
     private fun itemPad() = ((cards.width - itemWidth(cards.width)) / 2).coerceAtLeast(0)
 
