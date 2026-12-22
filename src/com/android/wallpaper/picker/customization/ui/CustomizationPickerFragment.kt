@@ -1054,9 +1054,9 @@ class CustomizationPickerFragment :
 
     /**
      * Graphium: the original pager of the lock screen and home screen previews is covered by a
-     * slider of the wallpapers, each with the real preview of the screen on it. There is no switch;
-     * top chooses between the lock screen and the home screen. What the cards chose is applied
-     * together with the editor's own Apply.
+     * slider of the wallpapers, each with the real preview of the screen on it. There is no switch
+     * between the screens: the editor is the lock screen's, or the home screen's when it is opened
+     * from the launcher. What the cards chose is applied together with the editor's own Apply.
      */
     private fun installWallpaperSlider(rootView: View) {
         val ctx = requireContext()
