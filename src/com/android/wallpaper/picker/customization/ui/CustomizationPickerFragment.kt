@@ -1213,7 +1213,7 @@ class CustomizationPickerFragment :
             val apply = rootView.findViewById<ApplyButton>(R.id.apply_button)
             if (apply != null && apply.isEnabled && apply.visibility == View.VISIBLE) {
                 // Something is edited and not saved: keep it (saved now) or put it back as it was
-                com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+                android.app.AlertDialog.Builder(ctx, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                     .setTitle(R.string.wallpaper_style_unsaved_title)
                     .setMessage(R.string.wallpaper_style_unsaved_message)
                     .setPositiveButton(R.string.wallpaper_style_keep_editing) { _, _ ->
