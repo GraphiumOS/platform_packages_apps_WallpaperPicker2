@@ -1339,7 +1339,26 @@ class CustomizationPickerFragment :
                         isEnabled = true
                         return
                     }
-                    confirmLeave { delay -> rootView.postDelayed({ requireActivity().finish() }, delay) }
+                    val apply = rootView.findViewById<ApplyButton>(R.id.apply_button)
+                    val edited = apply != null && apply.isEnabled && apply.visibility == View.VISIBLE
+                    if (!edited) {
+                        requireActivity().finish()
+                        return
+                    }
+                    // Edited and not saved: the cross puts it all back and goes to the first tab's
+                    // panel (Clock, or Colors on the home screen), without asking
+                    lock.resetToCurrent()
+                    home.resetToCurrent()
+                    LockPreviewState.wallpaperChanged.value = false
+                    internalBack = true
+                    requireActivity().onBackPressedDispatcher.onBackPressed()
+                    internalBack = false
+                    rootView.postDelayed({ pendingDiscard?.onDiscard?.invoke() }, 150)
+                    activeTab = 1
+                    activeWord = if (shownScreen == Screen.LOCK_SCREEN) "clock" else "color"
+                    openedWord = null
+                    paintTabs()
+                    rootView.postDelayed({ ensureOpen() }, 1200)
                 }
             },
         )
