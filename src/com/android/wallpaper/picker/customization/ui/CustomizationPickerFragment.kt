@@ -1164,7 +1164,8 @@ class CustomizationPickerFragment :
             for (i in 0 until container.childCount) {
                 val child = container.getChildAt(i)
                 val title = child.findViewById<TextView>(R.id.option_entry_title)?.text?.toString()
-                if (title != null && title.lowercase().contains(word)) return child
+                // A word, or several to choose from ("grid|layout")
+                if (title != null && word.split('|').any { title.lowercase().contains(it) }) return child
             }
             return null
         }
@@ -1352,7 +1353,7 @@ class CustomizationPickerFragment :
                         R.string.wallpaper_style_photo to null,
                         R.string.wallpaper_style_colors to "color",
                         R.string.wallpaper_style_icons to "icon",
-                        R.string.wallpaper_style_layout to "grid",
+                        R.string.wallpaper_style_layout to "grid|layout",
                         R.string.wallpaper_style_lock_screen to SWITCH_SCREEN,
                     )
                 }
@@ -1368,6 +1369,7 @@ class CustomizationPickerFragment :
                         cornerRadius = dp(22).toFloat()
                         setColor(Color.argb(60, 128, 128, 128))
                     }
+                    tag = word
                     setOnClickListener { selectTab(i, word) }
                 }
                 tabs.addView(
@@ -1376,6 +1378,18 @@ class CustomizationPickerFragment :
                 )
             }
             paintTabs()
+            // A tab whose row the editor does not have (no grid on this device) is not shown
+            rootView.postDelayed(
+                {
+                    if (!isAdded) return@postDelayed
+                    for (i in 0 until tabs.childCount) {
+                        val tab = tabs.getChildAt(i)
+                        val tag = tab.tag as? String ?: continue
+                        if (tag != SWITCH_SCREEN && rowWith(tag) == null) tab.visibility = View.GONE
+                    }
+                },
+                2500,
+            )
         }
         tabBuilder = ::buildTabs
 
