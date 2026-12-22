@@ -239,12 +239,21 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
         // and the part above the panel is cut off by the sheet, which is lower.
         val fragmentHost = FrameLayout(this).apply { id = R.id.fragment_container }
         // The viewport shows the bottom of the editor, which is its options panel
+        cocoonPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(16))
+        }
+        cocoonScroll = android.widget.ScrollView(this).apply {
+            visibility = View.GONE
+            addView(cocoonPanel)
+        }
         val viewport = FrameLayout(this).apply {
             clipChildren = true
             addView(
                 fragmentHost,
                 FrameLayout.LayoutParams(MATCH_PARENT, resources.displayMetrics.heightPixels, Gravity.BOTTOM),
             )
+            addView(cocoonScroll, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
         // A title, and Apply, which presses the editor's own Apply button (that one is cut off)
         sheetTitle = text("", 18f)
@@ -298,12 +307,69 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
 
     private lateinit var sheetLayer: FrameLayout
     private lateinit var sheetTitle: TextView
+    private lateinit var cocoonPanel: LinearLayout
+    private lateinit var cocoonScroll: android.widget.ScrollView
+
+    private fun showPanel(show: Boolean) {
+        val v = if (show) View.VISIBLE else View.GONE
+        cocoonPanel.visibility = v
+        cocoonScroll.visibility = v
+    }
+
+    // What is picked in the Cocoon panel, written on Apply
+    private val cocoonPending = HashMap<String, Int>()
+
+    private fun cocoonValue(key: String, default: Int) =
+        cocoonPending[key] ?: android.provider.Settings.Secure.getInt(contentResolver, key, default)
+
+    /** Cocoon's options, built like the clock's panel: rows of choices that are changed on Apply. */
+    private fun buildCocoonPanel() {
+        cocoonPanel.removeAllViews()
+        fun heading(label: Int) =
+            cocoonPanel.addView(
+                text(getString(label), 13f).apply { alpha = 0.7f; setPadding(0, dp(10), 0, dp(6)) }
+            )
+        fun choices(key: String, default: Int, options: List<Pair<Int, Int>>) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            val scroll = HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                addView(row)
+            }
+            options.forEach { (label, value) ->
+                row.addView(
+                    pill(getString(label), cocoonValue(key, default) == value) {
+                        cocoonPending[key] = value
+                        buildCocoonPanel()
+                    },
+                    LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { setMargins(0, 0, dp(8), 0) },
+                )
+            }
+            cocoonPanel.addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        heading(R.string.cocoon_option_style)
+        choices("cocoon_lockscreen_enabled", 1, listOf(R.string.wallpaper_style_cocoon_off to 0, R.string.cocoon_option_on to 1))
+        heading(R.string.cocoon_option_motion)
+        choices("cocoon_animation", 0, listOf(R.string.wallpaper_style_cocoon_water to 0, R.string.wallpaper_style_cocoon_simple to 1, R.string.wallpaper_style_cocoon_still to 2))
+        heading(R.string.cocoon_option_content)
+        choices("cocoon_content", 0, listOf(R.string.cocoon_content_phone to 0, R.string.cocoon_content_all to 1, R.string.cocoon_content_names to 2))
+        heading(R.string.cocoon_option_feel)
+        choices("cocoon_curves", 1, listOf(R.string.cocoon_option_curves_on to 1, R.string.cocoon_option_curves_off to 0))
+        choices("cocoon_haptics", 1, listOf(R.string.cocoon_option_haptics_on to 1, R.string.cocoon_option_haptics_off to 0))
+    }
 
     /** Presses the editor's Apply button, then closes the sheet and makes the previews again. */
     private fun applySheet() {
-        supportFragmentManager.findFragmentById(R.id.fragment_container)?.view
-            ?.findViewById<View>(R.id.apply_button)
-            ?.performClick()
+        if (cocoonPanel.visibility == View.VISIBLE) {
+            // Cocoon's own options: written here
+            cocoonPending.forEach { (key, value) ->
+                android.provider.Settings.Secure.putInt(contentResolver, key, value)
+            }
+            cocoonPending.clear()
+        } else {
+            supportFragmentManager.findFragmentById(R.id.fragment_container)?.view
+                ?.findViewById<View>(R.id.apply_button)
+                ?.performClick()
+        }
         sheetLayer.postDelayed(
             {
                 closeSheet()
@@ -321,12 +387,26 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
 
     /** Shows the original editor (clock, Cocoon, shortcuts and the rest) in a bottom sheet. */
     private fun openSheet(destination: String) {
-        // The editor opens on this option, which it reads from the intent when it starts
-        intent.putExtra(com.android.wallpaper.picker.customization.ui.viewmodel.CustomizationPickerViewModel2.KEY_DESTINATION, destination)
-        sheetTitle.text = if (destination == "clock") getString(R.string.wallpaper_style_clock) else getString(R.string.wallpaper_style_shortcuts)
+        sheetTitle.text = getString(
+            when (destination) {
+                "clock" -> R.string.wallpaper_style_clock
+                "cocoon" -> R.string.wallpaper_style_cocoon
+                "icons" -> R.string.wallpaper_style_icons
+                else -> R.string.wallpaper_style_shortcuts
+            }
+        )
         sheetLayer.visibility = View.VISIBLE
         sheetLayer.alpha = 0f
         sheetLayer.animate().alpha(1f).setDuration(160).start()
+        if (destination == "cocoon") {
+            // Cocoon has no panel in the original editor, so it has its own here
+            showPanel(true)
+            buildCocoonPanel()
+            return
+        }
+        showPanel(false)
+        // The editor opens on this option, which it reads from the intent when it starts
+        intent.putExtra(com.android.wallpaper.picker.customization.ui.viewmodel.CustomizationPickerViewModel2.KEY_DESTINATION, destination)
         supportFragmentManager
             .beginTransaction()
             .replace(
@@ -346,6 +426,8 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
             supportFragmentManager.beginTransaction().remove(it).commit()
         }
         sheetLayer.visibility = View.GONE
+        showPanel(false)
+        cocoonPending.clear()
         // The next option starts the editor afresh
         viewModelStore.clear()
     }
@@ -357,12 +439,7 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
 
     /** The clock, Cocoon and shortcuts are edited in the original editor, opened on this screen. */
     private fun openOptions(destination: String) {
-        if (destination == "cocoon") {
-            // Cocoon has no panel in the original editor: it is set in Settings
-            Toast.makeText(this, R.string.wallpaper_style_cocoon_in_settings, Toast.LENGTH_LONG).show()
-        } else {
-            openSheet(destination)
-        }
+        openSheet(destination)
     }
 
     // ---- Wallpapers ----------------------------------------------------------------------
