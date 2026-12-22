@@ -1198,13 +1198,9 @@ class CustomizationPickerFragment :
             lifecycleOwner = viewLifecycleOwner,
         )
         header.addView(host, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        // The original pager is kept out of sight whatever the editor does to it
-        rootView.findViewById<View>(R.id.preview_pager)?.let { pager ->
-            pager.viewTreeObserver.addOnPreDrawListener {
-                if (pager.alpha != 0f) pager.alpha = 0f
-                true
-            }
-        }
+        // The original pager is gone: its surfaces are kept off (see setPreviewPagerVisible), so
+        // it is never drawn, never touched and never asks for a preview
+        rootView.findViewById<View>(R.id.preview_pager)?.visibility = View.GONE
         val startScreen = customizationPickerViewModel.selectedPreviewScreen.value
         show(startScreen)
         // The clock is open from the start on the lock screen, once the editor has made its rows
@@ -1713,12 +1709,9 @@ class CustomizationPickerFragment :
     }
 
     private fun showPreviewPagerAndBindAlphaAnimation(previewPager: ClickableMotionLayout) {
-        setPreviewPagerVisible(previewPager = previewPager, isVisible = true)
-        PreviewAlphaAnimationBinder.bind(
-            previewPager = previewPager,
-            viewModel = customizationPickerViewModel,
-            lifecycleOwner = viewLifecycleOwner,
-        )
+        // Graphium: the original pager of two previews is never shown, so it is kept off and its
+        // alpha animation is not bound; the slider of the wallpapers is the preview now.
+        setPreviewPagerVisible(previewPager = previewPager, isVisible = false)
     }
 
     /**
@@ -1727,7 +1720,9 @@ class CustomizationPickerFragment :
      * issue due to the unexpected [SurfaceView] callbacks of onSurfaceCreated and
      * onSurfaceDestroyed, during Fragment transition.
      */
-    private fun setPreviewPagerVisible(previewPager: View, isVisible: Boolean) {
+    private fun setPreviewPagerVisible(previewPager: View, @Suppress("UNUSED_PARAMETER") isVisible: Boolean) {
+        // Graphium: always off. A SurfaceView that is not visible never gets a surface, so the
+        // original two previews are never asked for.
         val lockPreviewLabel: View = previewPager.requireViewById(R.id.lock_preview_label)
         val homePreviewLabel: View = previewPager.requireViewById(R.id.home_preview_label)
         val lockPreview: View = previewPager.requireViewById(R.id.lock_preview)
@@ -1736,12 +1731,12 @@ class CustomizationPickerFragment :
         val lockWorkspaceSurface: SurfaceView = lockPreview.requireViewById(R.id.workspace_surface)
         val homeWallpaperSurface: SurfaceView = homePreview.requireViewById(R.id.wallpaper_surface)
         val homeWorkspaceSurface: SurfaceView = homePreview.requireViewById(R.id.workspace_surface)
-        lockPreviewLabel.visibility = if (isVisible) View.VISIBLE else View.INVISIBLE
-        lockWallpaperSurface.visibility = if (isVisible) View.VISIBLE else View.INVISIBLE
-        lockWorkspaceSurface.visibility = if (isVisible) View.VISIBLE else View.INVISIBLE
-        homePreviewLabel.visibility = if (isVisible) View.VISIBLE else View.INVISIBLE
-        homeWallpaperSurface.visibility = if (isVisible) View.VISIBLE else View.INVISIBLE
-        homeWorkspaceSurface.visibility = if (isVisible) View.VISIBLE else View.INVISIBLE
+        lockPreviewLabel.visibility = View.INVISIBLE
+        lockWallpaperSurface.visibility = View.INVISIBLE
+        lockWorkspaceSurface.visibility = View.INVISIBLE
+        homePreviewLabel.visibility = View.INVISIBLE
+        homeWallpaperSurface.visibility = View.INVISIBLE
+        homeWorkspaceSurface.visibility = View.INVISIBLE
     }
 
     /**
