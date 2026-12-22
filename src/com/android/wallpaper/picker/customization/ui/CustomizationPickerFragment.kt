@@ -1054,7 +1054,7 @@ class CustomizationPickerFragment :
 
     /**
      * Graphium: the original pager of the lock screen and home screen previews is covered by a
-     * slider of the wallpapers, each with the real preview of the screen on it. A switch at the
+     * slider of the wallpapers, each with the real preview of the screen on it. There is no switch;
      * top chooses between the lock screen and the home screen. What the cards chose is applied
      * together with the editor's own Apply.
      */
@@ -1075,52 +1075,28 @@ class CustomizationPickerFragment :
         lockCards = lock
         homeCards = home
 
-        val switch = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
         val stack = FrameLayout(ctx)
         stack.addView(lock, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         stack.addView(home, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
-        val pills = ArrayList<TextView>()
-        // The tabs are made further down; the switch above only needs them to show or hide them
-        var tabsView: View? = null
+        // Only one mode: the lock screen, or the home screen (when the editor is opened from the
+        // launcher). There is no switch between them. The tabs are made below.
         var tabBuilder: ((Screen) -> Unit)? = null
         fun show(screen: Screen) {
             // The one not shown is gone, so that its previews are given back and cannot show through
             lock.visibility = if (screen == Screen.LOCK_SCREEN) View.VISIBLE else View.GONE
             home.visibility = if (screen == Screen.HOME_SCREEN) View.VISIBLE else View.GONE
-            pills.forEachIndexed { i, pill ->
-                val on = (i == 0) == (screen == Screen.LOCK_SCREEN)
-                pill.alpha = if (on) 1f else 0.55f
-            }
             tabBuilder?.invoke(screen)
             customizationPickerViewModel.selectPreviewScreen(screen)
         }
-        listOf(R.string.lock_screen_tab to Screen.LOCK_SCREEN, R.string.home_screen_tab to Screen.HOME_SCREEN)
-            .forEach { (label, screen) ->
-                val pill = TextView(ctx).apply {
-                    setText(label)
-                    textSize = 15f
-                    setTextColor(Color.WHITE)
-                    setPadding(dp(18), dp(8), dp(18), dp(8))
-                    gravity = Gravity.CENTER
-                    background = android.graphics.drawable.GradientDrawable().apply {
-                        cornerRadius = dp(22).toFloat()
-                        setColor(Color.argb(60, 128, 128, 128))
-                    }
-                    setOnClickListener { show(screen) }
-                }
-                pills.add(pill)
-                switch.addView(
-                    pill,
-                    LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { setMargins(dp(6), 0, dp(6), 0) },
-                )
-            }
 
         // The tabs: Wallpaper (the sources drop-down) and, for the screen shown, its options. The
         // options are the original rows, which are not shown: a tab presses its row. The same tab
         // again puts its panel away.
-        val tabs = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-        tabsView = tabs
+        val tabs = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            tag = "graphium_tabs"
+        }
         var activeTab = 0
         var shownScreen = Screen.LOCK_SCREEN
         fun rows(): ViewGroup? =
@@ -1211,7 +1187,6 @@ class CustomizationPickerFragment :
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             isClickable = true
-            addView(switch, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { setMargins(0, dp(4), 0, dp(4)) })
             addView(stack, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
             addView(tabs, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { setMargins(0, dp(6), 0, dp(6)) })
         }
@@ -1230,7 +1205,32 @@ class CustomizationPickerFragment :
                 true
             }
         }
-        show(customizationPickerViewModel.selectedPreviewScreen.value)
+        val startScreen = customizationPickerViewModel.selectedPreviewScreen.value
+        show(startScreen)
+        // The clock is open from the start on the lock screen, once the editor has made its rows
+        if (startScreen == Screen.LOCK_SCREEN) {
+            var tries = 0
+            lateinit var openClock: Runnable
+            openClock = Runnable {
+                val clockRow = rootView.findViewById<ViewGroup>(R.id.lock_customization_option_container)
+                    ?.let { rows ->
+                        (0 until rows.childCount).map { rows.getChildAt(it) }.firstOrNull {
+                            it.findViewById<TextView>(R.id.option_entry_title)?.text?.toString()
+                                ?.lowercase()?.contains("clock") == true
+                        }
+                    }
+                if (clockRow != null) {
+                    tabBuilder?.invoke(Screen.LOCK_SCREEN)
+                    // The tab is the second one: its look is changed with the row pressed
+                    (rootView.findViewWithTag<View>("graphium_tabs") as? ViewGroup)?.let { tabRow ->
+                        tabRow.getChildAt(1)?.performClick()
+                    }
+                } else if (tries++ < 60) {
+                    rootView.postDelayed(openClock, 100)
+                }
+            }
+            rootView.postDelayed(openClock, 300)
+        }
 
         // The original rows are not shown, on either screen: the tabs press them instead. They get
         // no height (the editor changes their visibility, but not their size).
