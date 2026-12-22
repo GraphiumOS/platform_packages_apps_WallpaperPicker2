@@ -43,6 +43,8 @@
     <string name="wallpaper_style_wallpaper">Wallpaper</string>
     <string name="wallpaper_style_clock">Clock</string>
     <string name="wallpaper_style_cocoon">Cocoon</string>
+    <string name="wallpaper_style_icons">Icons</string>
+    <string name="wallpaper_style_cocoon_in_settings">Cocoon is set in Settings > Graphium > Lock screen &amp; notifications</string>
     <string name="wallpaper_style_shortcuts">Shortcuts</string>
     <string name="wallpaper_style_current">Current</string>
     <string name="wallpaper_style_all">All</string>

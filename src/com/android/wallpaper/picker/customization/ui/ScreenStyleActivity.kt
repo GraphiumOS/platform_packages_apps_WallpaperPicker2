@@ -217,11 +217,21 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
         val featureScroll = HorizontalScrollView(this)
         featureScroll.isHorizontalScrollBarEnabled = false
         featureScroll.addView(features)
-        val names = listOf(R.string.wallpaper_style_wallpaper, R.string.wallpaper_style_clock,
-            R.string.wallpaper_style_cocoon, R.string.wallpaper_style_shortcuts)
-        names.forEachIndexed { index, name ->
+        // The wallpapers are on this page; each of the others opens only its own options
+        val names: List<Pair<Int, String?>> =
+            if (isLock) {
+                listOf(
+                    R.string.wallpaper_style_wallpaper to null,
+                    R.string.wallpaper_style_clock to "clock",
+                    R.string.wallpaper_style_cocoon to "cocoon",
+                    R.string.wallpaper_style_shortcuts to "quick_affordances",
+                )
+            } else {
+                listOf(R.string.wallpaper_style_wallpaper to null, R.string.wallpaper_style_icons to "icons")
+            }
+        names.forEachIndexed { index, (name, destination) ->
             features.addView(
-                pill(getString(name), index == 0) { if (index != 0) openOptions() },
+                pill(getString(name), index == 0) { destination?.let { openOptions(it) } },
                 LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { setMargins(dp(4), 0, dp(4), 0) },
             )
         }
@@ -239,17 +249,44 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
             },
             FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT),
         )
-        val sheet = FrameLayout(this).apply {
-            id = R.id.fragment_container
+        // Only the options panel shows: the editor is laid out at the full height of the screen
+        // and the part above the panel is cut off by the sheet, which is lower.
+        val fragmentHost = FrameLayout(this).apply { id = R.id.fragment_container }
+        // The viewport shows the bottom of the editor, which is its options panel
+        val viewport = FrameLayout(this).apply {
+            clipChildren = true
+            addView(
+                fragmentHost,
+                FrameLayout.LayoutParams(MATCH_PARENT, resources.displayMetrics.heightPixels, Gravity.BOTTOM),
+            )
+        }
+        // A title, and Apply, which presses the editor's own Apply button (that one is cut off)
+        sheetTitle = text("", 18f)
+        val header = FrameLayout(this).apply {
+            addView(
+                sheetTitle,
+                FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.START or Gravity.CENTER_VERTICAL)
+                    .apply { setMargins(dp(24), 0, 0, 0) },
+            )
+            addView(
+                pill(getString(R.string.apply_btn), true) { applySheet() },
+                FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.END or Gravity.CENTER_VERTICAL)
+                    .apply { setMargins(0, dp(8), dp(16), dp(8)) },
+            )
+        }
+        val sheet = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             clipToOutline = true
             background = GradientDrawable().apply {
                 setColor(surface)
                 cornerRadii = floatArrayOf(dp(32).toFloat(), dp(32).toFloat(), dp(32).toFloat(), dp(32).toFloat(), 0f, 0f, 0f, 0f)
             }
+            addView(header, LinearLayout.LayoutParams(MATCH_PARENT, dp(64)))
+            addView(viewport, LinearLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
         sheetLayer.addView(
             sheet,
-            FrameLayout.LayoutParams(MATCH_PARENT, (resources.displayMetrics.heightPixels * SHEET_HEIGHT).toInt(), Gravity.BOTTOM),
+            FrameLayout.LayoutParams(MATCH_PARENT, (resources.displayMetrics.heightPixels * SHEET_HEIGHT).toInt() + dp(64), Gravity.BOTTOM),
         )
         val content = FrameLayout(this)
         content.addView(root, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -274,9 +311,31 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
     }
 
     private lateinit var sheetLayer: FrameLayout
+    private lateinit var sheetTitle: TextView
+
+    /** Presses the editor's Apply button, then closes the sheet and makes the previews again. */
+    private fun applySheet() {
+        supportFragmentManager.findFragmentById(R.id.fragment_container)?.view
+            ?.findViewById<View>(R.id.apply_button)
+            ?.performClick()
+        sheetLayer.postDelayed(
+            {
+                closeSheet()
+                slots.forEach {
+                    it.release()
+                    it.key = null
+                }
+                refreshSlots()
+            },
+            1200,
+        )
+    }
 
     /** Shows the original editor (clock, Cocoon, shortcuts and the rest) in a bottom sheet. */
-    private fun openSheet() {
+    private fun openSheet(destination: String) {
+        // The editor opens on this option, which it reads from the intent when it starts
+        intent.putExtra(com.android.wallpaper.picker.customization.ui.viewmodel.CustomizationPickerViewModel2.KEY_DESTINATION, destination)
+        sheetTitle.text = if (destination == "clock") getString(R.string.wallpaper_style_clock) else getString(R.string.wallpaper_style_shortcuts)
         sheetLayer.visibility = View.VISIBLE
         sheetLayer.alpha = 0f
         sheetLayer.animate().alpha(1f).setDuration(160).start()
@@ -299,6 +358,8 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
             supportFragmentManager.beginTransaction().remove(it).commit()
         }
         sheetLayer.visibility = View.GONE
+        // The next option starts the editor afresh
+        viewModelStore.clear()
     }
 
     override fun onDestroy() {
@@ -307,7 +368,14 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
     }
 
     /** The clock, Cocoon and shortcuts are edited in the original editor, opened on this screen. */
-    private fun openOptions() = openSheet()
+    private fun openOptions(destination: String) {
+        if (destination == "cocoon") {
+            // Cocoon has no panel in the original editor: it is set in Settings
+            Toast.makeText(this, R.string.wallpaper_style_cocoon_in_settings, Toast.LENGTH_LONG).show()
+        } else {
+            openSheet(destination)
+        }
+    }
 
     // ---- Wallpapers ----------------------------------------------------------------------
 
@@ -787,6 +855,6 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
         /** The corner radius of a card, in dp. */
         private const val CORNER_RADIUS = 48
         /** How much of the screen's height the bottom sheet takes. */
-        private const val SHEET_HEIGHT = 0.88f
+        private const val SHEET_HEIGHT = 0.4f
     }
 }
