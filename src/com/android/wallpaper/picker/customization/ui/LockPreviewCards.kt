@@ -232,7 +232,7 @@ class LockPreviewCards(
             frame.setBackgroundColor(Color.DKGRAY)
             frame.addView(image, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             if (isLock) {
-                frame.addView(clock, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+                frame.addView(clock, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER_HORIZONTAL or Gravity.TOP))
                 frame.addView(date, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 // The demo of Cocoon: a timer
                 pillCircle.background = GradientDrawable().apply {
@@ -268,7 +268,14 @@ class LockPreviewCards(
                     }
                     button.setColorFilter(Color.WHITE)
                     button.scaleType = ImageView.ScaleType.FIT_CENTER
-                    frame.addView(button, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM))
+                    frame.addView(
+                        button,
+                        FrameLayout.LayoutParams(
+                            WRAP_CONTENT,
+                            WRAP_CONTENT,
+                            Gravity.BOTTOM or (if (button === left) Gravity.START else Gravity.END),
+                        ),
+                    )
                 }
             } else {
                 // The home screen: the date and a dock of four
@@ -289,7 +296,7 @@ class LockPreviewCards(
         }
 
         /** Everything drawn over the wallpaper follows the size of the card. */
-        private fun sizeOverlay(w: Int, h: Int) {
+        fun sizeOverlay(w: Int, h: Int) {
             if (w <= 0 || h <= 0) return
             date.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, w * 0.05f)
             if (isLock) {
@@ -391,6 +398,8 @@ class LockPreviewCards(
             val wall = walls[position]
             val (width, height) = cardSize()
             holder.frame.layoutParams = FrameLayout.LayoutParams(width, height, Gravity.CENTER)
+            // The overlay is sized now, not only when the card has been laid out
+            holder.sizeOverlay(width, height)
             // The row item is as wide as a card now is, which may be less than when it was made
             holder.itemView.layoutParams = RecyclerView.LayoutParams(itemWidth(cards.width), MATCH_PARENT)
             holder.key = wall.key
