@@ -585,6 +585,7 @@ class LockPreviewCards(
             }
             val words = LinearLayout(context).apply {
                 orientation = VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
                 addView(TextView(context).apply {
                     text = title
                     textSize = 15f
@@ -599,15 +600,16 @@ class LockPreviewCards(
                 }
             }
             val entry = LinearLayout(context).apply {
-                orientation = HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(10), dp(8), dp(16), dp(8))
+                // The picture over its words
+                orientation = VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(dp(12), dp(12), dp(12), dp(12))
                 background = GradientDrawable().apply {
                     cornerRadius = dp(22).toFloat()
                     setColor(if (source == filter) Color.argb(120, 120, 180, 255) else Color.argb(45, 128, 128, 128))
                 }
-                addView(picture, LayoutParams(dp(52), dp(52)))
-                addView(words, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(10) })
+                addView(picture, LayoutParams(dp(92), dp(92)))
+                addView(words, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(8) })
                 setOnClickListener {
                     if (source == SOURCE_BROWSE) onBrowse()
                     // The same source again goes back to all of them
@@ -687,7 +689,7 @@ class LockPreviewCards(
 
     companion object {
         private const val RESIZE_SETTLE_MS = 350L
-        private const val FIXED_CARD_HEIGHT = 0.44f
+        private const val FIXED_CARD_HEIGHT = 0.48f
         private const val GRAPHIUM_PACKAGE = "com.graphium.wallpapers"
         private const val SOURCE_ALL = 0
         private const val SOURCE_GRAPHIUM = 1
@@ -698,7 +700,7 @@ class LockPreviewCards(
         private const val CARD_WIDTH = 0.62f
         private const val CARD_MARGIN = 16
         private const val CARD_HEIGHT = 0.98f
-        private const val SIDE_SHRINK = 0.1f
+        private const val SIDE_SHRINK = 0.2f
         private const val LIVE_DISTANCE = 2.2f
         private const val CORNER_RADIUS = 25
     }

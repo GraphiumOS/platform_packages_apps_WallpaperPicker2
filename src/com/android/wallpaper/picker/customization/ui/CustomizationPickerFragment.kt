@@ -1082,11 +1082,26 @@ class CustomizationPickerFragment :
         // Only one mode: the lock screen, or the home screen (when the editor is opened from the
         // launcher). There is no switch between them. The tabs are made below.
         var tabBuilder: ((Screen) -> Unit)? = null
+        val sourcesHolder = FrameLayout(ctx)
         var shownNow = Screen.LOCK_SCREEN
         var sourcesWanted = true
         fun applySources() {
-            lock.sourcesView.visibility = if (sourcesWanted && shownNow == Screen.LOCK_SCREEN) View.VISIBLE else View.GONE
-            home.sourcesView.visibility = if (sourcesWanted && shownNow == Screen.HOME_SCREEN) View.VISIBLE else View.GONE
+            lock.sourcesView.visibility = if (shownNow == Screen.LOCK_SCREEN) View.VISIBLE else View.GONE
+            home.sourcesView.visibility = if (shownNow == Screen.HOME_SCREEN) View.VISIBLE else View.GONE
+            // Like the panels of the other tabs, the sources come up from the bottom, and go back
+            // down when another tab is opened
+            val holder = sourcesHolder
+            holder.animate().cancel()
+            if (sourcesWanted) {
+                if (holder.visibility != View.VISIBLE) {
+                    holder.visibility = View.VISIBLE
+                    holder.translationY = (holder.height.takeIf { it > 0 } ?: dp(260)).toFloat()
+                }
+                holder.animate().translationY(0f).setDuration(280).start()
+            } else if (holder.visibility == View.VISIBLE) {
+                holder.animate().translationY(holder.height.toFloat()).setDuration(220)
+                    .withEndAction { holder.visibility = View.GONE }.start()
+            }
         }
         fun show(screen: Screen) {
             // The one not shown is gone, so that its previews are given back and cannot show through
@@ -1106,7 +1121,6 @@ class CustomizationPickerFragment :
             tag = "graphium_tabs"
         }
         // The card of sources, under the tabs, for the screen shown
-        val sourcesHolder = FrameLayout(ctx)
         sourcesHolder.addView(lock.sourcesView, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         sourcesHolder.addView(home.sourcesView, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         var activeTab = 0
@@ -1212,7 +1226,7 @@ class CustomizationPickerFragment :
             isClickable = true
             addView(stack, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
             addView(tabs, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { setMargins(0, 0, 0, 0) })
-            addView(sourcesHolder, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(0, 0, 0, 0) })
+            addView(sourcesHolder, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(0, dp(14), 0, 0) })
         }
         // It covers the original pager, in the colour of the page
         ColorUpdateBinder.bind(
