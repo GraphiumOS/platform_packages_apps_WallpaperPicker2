@@ -604,13 +604,13 @@ class LockPreviewCards(
                 // The picture over its words
                 orientation = VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(dp(12), dp(12), dp(12), dp(12))
+                setPadding(dp(10), dp(8), dp(10), dp(8))
                 background = GradientDrawable().apply {
                     cornerRadius = dp(22).toFloat()
                     setColor(if (source == filter) Color.argb(120, 120, 180, 255) else Color.argb(45, 128, 128, 128))
                 }
-                addView(picture, LayoutParams(dp(92), dp(92)))
-                addView(words, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+                addView(picture, LayoutParams(dp(64), dp(64)))
+                addView(words, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(4) })
                 setOnClickListener {
                     if (source == SOURCE_BROWSE) onBrowse()
                     // The same source again goes back to all of them
