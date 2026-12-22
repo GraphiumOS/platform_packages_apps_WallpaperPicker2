@@ -118,6 +118,10 @@ class LockPreviewCards(
     private fun applyFilter(source: Int) {
         filter = source
         walls = ArrayList(allWalls.filter { it.source == SOURCE_CURRENT || source == SOURCE_ALL || it.source == source })
+        if (walls.size < 2 && source != SOURCE_ALL) {
+            filter = SOURCE_ALL
+            walls = ArrayList(allWalls)
+        }
         pendingWall = walls.firstOrNull()
         if (cardsReady) {
             cards.adapter?.notifyDataSetChanged()
@@ -496,7 +500,8 @@ class LockPreviewCards(
             Triple(SOURCE_DEVICE, context.getString(R.string.wallpaper_style_device), allWalls.count { it.source == SOURCE_DEVICE }),
             Triple(SOURCE_BROWSE, context.getString(R.string.wallpaper_style_browse), -1),
         )
-        sources.forEach { (source, title, count) ->
+        // A source without wallpapers is not offered (the file browser always is)
+        sources.filter { it.third != 0 }.forEach { (source, title, count) ->
             val picture = android.widget.ImageView(context).apply {
                 scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
                 clipToOutline = true

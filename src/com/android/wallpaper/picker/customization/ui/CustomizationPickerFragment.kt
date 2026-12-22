@@ -1249,10 +1249,10 @@ class CustomizationPickerFragment :
                         if (word != null) rowWith(word)?.performClick()
                         applying = false
                     },
-                    900,
+                    450,
                 )
             }
-            if (isAdded) rootView.postDelayed(autoApply, 500)
+            if (isAdded) rootView.postDelayed(autoApply, 150)
         }
         rootView.postDelayed(autoApply, 1000)
 
