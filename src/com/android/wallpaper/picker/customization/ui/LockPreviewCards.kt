@@ -43,6 +43,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.os.bundleOf
@@ -200,136 +201,162 @@ class LockPreviewCards(
      * preview, so a new card is ready before it arrives; the others give theirs back.
      */
     private inner class CardHolder(item: FrameLayout, val frame: FrameLayout) : RecyclerView.ViewHolder(item) {
-        val wallpaperSurface = SurfaceView(frame.context)
-        val workspaceSurface = SurfaceView(frame.context)
         var key: String? = null
         var bitmap: Bitmap? = null
         var colors: WallpaperColors? = null
-        private var callback: Message? = null
-        private var alive = false
-        private var generation = 0
-        private var renderedWidth = 0
-        private var resizeCheck: Runnable? = null
-        private var renderedHeight = 0
-        // All the surfaces of this window share one host token, and the lock screen keeps only
-        // one preview for a token: each card has a token of its own.
-        private val token = android.os.Binder()
+
+        private val image = ImageView(frame.context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        private val clock = ImageView(frame.context).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
+        private val date = TextView(frame.context).apply {
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            text = java.text.SimpleDateFormat("EEE, MMM d", java.util.Locale.getDefault()).format(java.util.Date())
+        }
+        private val left = ImageView(frame.context)
+        private val right = ImageView(frame.context)
+        private val pillCircle = View(frame.context)
+        private val pillTime = TextView(frame.context)
+        private val pillName = TextView(frame.context)
+        private val pillPause = TextView(frame.context)
+        private val pill = LinearLayout(frame.context)
+        private val dock = LinearLayout(frame.context)
 
         init {
-            workspaceSurface.setZOrderMediaOverlay(true)
-            wallpaperSurface.cornerRadius = dp(CORNER_RADIUS).toFloat()
-            workspaceSurface.cornerRadius = dp(CORNER_RADIUS).toFloat()
-            frame.addView(wallpaperSurface, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            frame.addView(workspaceSurface, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            wallpaperSurface.holder.addCallback(
-                object : SurfaceHolder.Callback {
-                    override fun surfaceCreated(holder: SurfaceHolder) = drawWallpaper()
-
-                    override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, ht: Int) = drawWallpaper()
-
-                    override fun surfaceDestroyed(holder: SurfaceHolder) {}
+            val radius = dp(CORNER_RADIUS).toFloat()
+            frame.clipToOutline = true
+            frame.outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: android.graphics.Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, radius)
                 }
-            )
-            workspaceSurface.holder.addCallback(
-                object : SurfaceHolder.Callback {
-                    override fun surfaceCreated(holder: SurfaceHolder) {}
-
-                    // The size is known here; asking before it would render a preview of no size
-                    override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, ht: Int) {
-                        // A preview made for another size is made again, so it fits the card
-                        // The card changes size while the panels slide in and out: the preview is
-                        // made again once, when the size has stopped changing, not at every step
-                        resizeCheck?.let { workspaceSurface.removeCallbacks(it) }
-                        if (alive && (w != renderedWidth || ht != renderedHeight)) {
-                            val check = Runnable {
-                                val now = workspaceSurface.holder.surfaceFrame
-                                if (alive && (now.width() != renderedWidth || now.height() != renderedHeight)) {
-                                    refreshPreview()
-                                }
-                            }
-                            resizeCheck = check
-                            workspaceSurface.postDelayed(check, RESIZE_SETTLE_MS)
-                        }
-                        renderPreview()
+            }
+            frame.setBackgroundColor(Color.DKGRAY)
+            frame.addView(image, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            if (isLock) {
+                frame.addView(clock, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+                frame.addView(date, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                // The demo of Cocoon: a timer
+                pillCircle.background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.WHITE)
+                    setStroke(dp(2), Color.rgb(60, 110, 255))
+                }
+                pillTime.text = "04:30"
+                pillTime.setTextColor(Color.WHITE)
+                pillName.text = context.getString(R.string.wallpaper_style_cocoon_timer)
+                pillName.setTextColor(Color.argb(190, 255, 255, 255))
+                pillPause.text = "\u275A\u275A"
+                pillPause.setTextColor(Color.rgb(90, 170, 255))
+                val words = LinearLayout(frame.context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(pillTime)
+                    addView(pillName)
+                }
+                pill.orientation = LinearLayout.HORIZONTAL
+                pill.gravity = Gravity.CENTER_VERTICAL
+                pill.background = GradientDrawable().apply {
+                    cornerRadius = dp(40).toFloat()
+                    setColor(Color.argb(235, 12, 22, 48))
+                }
+                pill.addView(pillCircle)
+                pill.addView(words)
+                pill.addView(pillPause)
+                frame.addView(pill, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+                for (button in listOf(left, right)) {
+                    button.background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(Color.argb(235, 12, 22, 48))
                     }
-
-                    override fun surfaceDestroyed(holder: SurfaceHolder) = releasePreview()
+                    button.setColorFilter(Color.WHITE)
+                    button.scaleType = ImageView.ScaleType.FIT_CENTER
+                    frame.addView(button, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM))
                 }
-            )
+            } else {
+                // The home screen: the date and a dock of four
+                frame.addView(date, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                dock.orientation = LinearLayout.HORIZONTAL
+                dock.gravity = Gravity.CENTER
+                for (i in 0 until 4) {
+                    dock.addView(View(frame.context).apply {
+                        background = GradientDrawable().apply {
+                            shape = GradientDrawable.OVAL
+                            setColor(Color.argb(150, 255, 255, 255))
+                        }
+                    })
+                }
+                frame.addView(dock, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
+            }
+            frame.addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ -> sizeOverlay(r - l, b - t) }
         }
 
-        fun drawWallpaper() {
-            val image = bitmap ?: return
-            val holder = wallpaperSurface.holder
-            if (!holder.surface.isValid) return
-            val canvas = holder.lockCanvas() ?: return
-            try {
-                val w = canvas.width.toFloat()
-                val h = canvas.height.toFloat()
-                val scale = maxOf(w / image.width, h / image.height)
-                val matrix = Matrix().apply {
-                    postScale(scale, scale)
-                    postTranslate((w - image.width * scale) / 2f, (h - image.height * scale) / 2f)
+        /** Everything drawn over the wallpaper follows the size of the card. */
+        private fun sizeOverlay(w: Int, h: Int) {
+            if (w <= 0 || h <= 0) return
+            date.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, w * 0.05f)
+            if (isLock) {
+                (clock.layoutParams as FrameLayout.LayoutParams).apply {
+                    width = (w * 0.62f).toInt()
+                    height = (w * 0.62f).toInt()
+                    gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP
+                    topMargin = (h * 0.20f).toInt()
+                    clock.layoutParams = this
                 }
-                canvas.drawColor(Color.DKGRAY)
-                canvas.drawBitmap(image, matrix, Paint(Paint.FILTER_BITMAP_FLAG))
-            } finally {
-                holder.unlockCanvasAndPost(canvas)
+                (date.layoutParams as FrameLayout.LayoutParams).topMargin = (h * 0.20f + w * 0.62f).toInt()
+                val bottom = (h * 0.03f).toInt()
+                val button = (w * 0.16f).toInt()
+                val pad = (w * 0.04f).toInt()
+                for ((view, start) in listOf(left to true, right to false)) {
+                    (view.layoutParams as FrameLayout.LayoutParams).apply {
+                        width = button
+                        height = button
+                        gravity = Gravity.BOTTOM or (if (start) Gravity.START else Gravity.END)
+                        bottomMargin = bottom
+                        marginStart = (w * 0.05f).toInt()
+                        marginEnd = (w * 0.05f).toInt()
+                        view.layoutParams = this
+                    }
+                    view.setPadding(pad, pad, pad, pad)
+                }
+                (pill.layoutParams as FrameLayout.LayoutParams).bottomMargin = bottom
+                pill.setPadding((w * 0.025f).toInt(), (w * 0.02f).toInt(), (w * 0.05f).toInt(), (w * 0.02f).toInt())
+                (pillCircle.layoutParams ?: LinearLayout.LayoutParams(0, 0)).let {
+                    it.width = (w * 0.11f).toInt()
+                    it.height = (w * 0.11f).toInt()
+                    pillCircle.layoutParams = it
+                }
+                (pillTime.parent as View).setPadding((w * 0.03f).toInt(), 0, (w * 0.05f).toInt(), 0)
+                pillTime.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, w * 0.045f)
+                pillName.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, w * 0.034f)
+                pillPause.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, w * 0.035f)
+            } else {
+                (date.layoutParams as FrameLayout.LayoutParams).topMargin = (h * 0.12f).toInt()
+                val size = (w * 0.15f).toInt()
+                dock.setPadding(0, 0, 0, (h * 0.04f).toInt())
+                for (i in 0 until dock.childCount) {
+                    dock.getChildAt(i).layoutParams = LinearLayout.LayoutParams(size, size).apply {
+                        marginStart = (w * 0.03f).toInt()
+                        marginEnd = (w * 0.03f).toInt()
+                    }
+                }
             }
         }
 
+        fun drawWallpaper() {
+            image.setImageBitmap(bitmap)
+        }
+
+        /** The clock and shortcuts as they are picked now. */
         fun renderPreview() {
-            // Asked for once the wallpaper is known (for its colours) and the surface has a size
-            if (alive || colors == null || !previewUtils.supportsPreview()) return
-            if (!workspaceSurface.holder.surface.isValid || workspaceSurface.holder.surfaceFrame.isEmpty) return
-            alive = true
-            val mine = ++generation
-            val frameSize = workspaceSurface.holder.surfaceFrame
-            renderedWidth = frameSize.width()
-            renderedHeight = frameSize.height()
-            val extras = bundleOf(
-                SurfaceViewUtils.KEY_VIEW_WIDTH to frameSize.width(),
-                SurfaceViewUtils.KEY_VIEW_HEIGHT to frameSize.height(),
-            )
-            extras.putParcelable(SurfaceViewUtils.KEY_WALLPAPER_COLORS, colors)
-            extras.putBinder(SurfaceViewUtils.KEY_HOST_TOKEN, token)
-            workspaceSurface.display?.let { extras.putInt(SurfaceViewUtils.KEY_DISPLAY_ID, it.displayId) }
-            previewUtils.renderPreview(
-                SurfaceViewUtils.createSurfaceViewRequest(workspaceSurface, extras),
-                object : PreviewUtils.WorkspacePreviewCallback {
-                    override fun onPreviewRendered(resultBundle: Bundle?) {
-                        if (resultBundle == null) return
-                        val surfacePackage = SurfaceViewUtils.getSurfacePackage(resultBundle)
-                        if (!alive || mine != generation) {
-                            // Recycled or asked again meanwhile: hand the preview back at once.
-                            surfacePackage?.release()
-                            previewUtils.cleanUp(SurfaceViewUtils.getCallback(resultBundle))
-                            return
-                        }
-                        surfacePackage?.let { workspaceSurface.setChildSurfacePackage(it) }
-                        callback = SurfaceViewUtils.getCallback(resultBundle)
-                    }
-                },
-            )
+            if (!isLock) return
+            clock.setImageDrawable(LockPreviewState.clock?.constantState?.newDrawable()?.mutate() ?: LockPreviewState.clock)
+            for ((view, icon) in listOf(left to LockPreviewState.leftShortcut, right to LockPreviewState.rightShortcut)) {
+                view.visibility = if (icon == null) View.INVISIBLE else View.VISIBLE
+                view.setImageDrawable(icon)
+            }
         }
 
-        /**
-         * Makes the preview again without taking the old one away first: the old picture stays
-         * until the new one arrives, and it is replaced by it (no blank in between).
-         */
-        fun refreshPreview() {
-            alive = false
-            generation++
-            callback = null
-            renderPreview()
-        }
+        fun refreshPreview() = renderPreview()
 
-        fun releasePreview() {
-            alive = false
-            generation++
-            previewUtils.cleanUp(callback)
-            callback = null
-        }
+        fun releasePreview() {}
     }
 
     private fun cardSize(): Pair<Int, Int> {
@@ -480,8 +507,16 @@ class LockPreviewCards(
 
     private val cards = RecyclerView(context)
 
+    /** A clock or a shortcut was picked: the cards in view show it. */
+    private val follow = Runnable {
+        for (i in 0 until cards.childCount) {
+            (cards.getChildViewHolder(cards.getChildAt(i)) as? CardHolder)?.renderPreview()
+        }
+    }
+
     init {
         orientation = VERTICAL
+        LockPreviewState.addListener(follow)
         cards.clipChildren = false
         cards.clipToPadding = false
         cards.overScrollMode = OVER_SCROLL_NEVER
@@ -650,6 +685,7 @@ class LockPreviewCards(
 
     /** Stops the loading threads. */
     fun release() {
+        LockPreviewState.removeListener(follow)
         io.shutdownNow()
     }
 
