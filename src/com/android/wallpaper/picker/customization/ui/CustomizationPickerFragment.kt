@@ -1259,7 +1259,16 @@ class CustomizationPickerFragment :
                 then(0L)
                 return
             }
-            android.app.AlertDialog.Builder(ctx, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            android.app.AlertDialog.Builder(
+                ctx,
+                if ((ctx.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                        android.content.res.Configuration.UI_MODE_NIGHT_YES
+                ) {
+                    android.R.style.Theme_DeviceDefault_Dialog_Alert
+                } else {
+                    android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
+                },
+            )
                 .setTitle(R.string.wallpaper_style_unsaved_title)
                 .setMessage(R.string.wallpaper_style_unsaved_message)
                 .setPositiveButton(R.string.wallpaper_style_keep_editing) { _, _ ->
@@ -1362,7 +1371,6 @@ class CustomizationPickerFragment :
                     setText(label)
                     textSize = 14f
                     setSingleLine(true)
-                    setTextColor(Color.WHITE)
                     setPadding(dp(13), dp(9), dp(13), dp(9))
                     gravity = Gravity.CENTER
                     background = android.graphics.drawable.GradientDrawable().apply {
@@ -1372,6 +1380,21 @@ class CustomizationPickerFragment :
                     tag = word
                     setOnClickListener { selectTab(i, word) }
                 }
+                // Light or dark, the text and the pill follow the theme of the editor
+                ColorUpdateBinder.bind(
+                    setColor = { color -> tab.setTextColor(color) },
+                    color = colorUpdateViewModel.colorOnSurface,
+                    shouldAnimate = { false },
+                    lifecycleOwner = viewLifecycleOwner,
+                )
+                ColorUpdateBinder.bind(
+                    setColor = { color ->
+                        (tab.background as? android.graphics.drawable.GradientDrawable)?.setColor(color)
+                    },
+                    color = colorUpdateViewModel.colorSurfaceContainerHigh,
+                    shouldAnimate = { false },
+                    lifecycleOwner = viewLifecycleOwner,
+                )
                 tabs.addView(
                     tab,
                     LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { setMargins(dp(4), 0, dp(4), 0) },

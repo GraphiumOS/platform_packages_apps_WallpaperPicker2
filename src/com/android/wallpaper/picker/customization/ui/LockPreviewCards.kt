@@ -581,7 +581,9 @@ class LockPreviewCards(
             live.layoutParams = params
         }
         val show = !scrolling && width > 0 && height > 0 && cards.childCount > 0
-        live.visibility = if (show) View.VISIBLE else View.INVISIBLE
+        // Kept alive while sliding (only see-through): taking it away and making it again costs GPU
+        if (width > 0 && height > 0 && live.visibility != View.VISIBLE) live.visibility = View.VISIBLE
+        live.alpha = if (show) 1f else 0f
         // The drawn grid of the middle card is not shown under the real one
         for (i in 0 until cards.childCount) {
             val holder = cards.getChildViewHolder(cards.getChildAt(i)) as? CardHolder ?: continue
@@ -646,6 +648,7 @@ class LockPreviewCards(
     private var liveWidth = 0
     private var liveHeight = 0
     private var liveGeneration = 0
+    private var liveCheck: Runnable? = null
 
     private fun renderLive(w: Int, h: Int) {
         if (liveAlive || !previewUtils.supportsPreview()) return
@@ -743,7 +746,21 @@ class LockPreviewCards(
                     // The size is known here, so the preview is made for exactly this size
                     override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, ht: Int) {
                         if (w <= 0 || ht <= 0) return
-                        if (liveAlive && (w != liveWidth || ht != liveHeight)) releaseLive()
+                        // A panel sliding changes the size a little at every step: the real home screen
+                        // is made again only when the size has really changed and stopped changing
+                        liveCheck?.let { live.removeCallbacks(it) }
+                        if (liveAlive && (abs(w - liveWidth) > liveWidth * 0.04f || abs(ht - liveHeight) > liveHeight * 0.04f)) {
+                            val check = Runnable {
+                                val now = live.holder.surfaceFrame
+                                if (liveAlive && (abs(now.width() - liveWidth) > liveWidth * 0.04f ||
+                                        abs(now.height() - liveHeight) > liveHeight * 0.04f)) {
+                                    releaseLive()
+                                    renderLive(now.width(), now.height())
+                                }
+                            }
+                            liveCheck = check
+                            live.postDelayed(check, 500)
+                        }
                         renderLive(w, ht)
                     }
 
@@ -917,7 +934,7 @@ class LockPreviewCards(
 
     companion object {
         private const val RESIZE_SETTLE_MS = 350L
-        private const val FIXED_CARD_HEIGHT = 0.48f
+        private const val FIXED_CARD_HEIGHT = 0.38f
         private const val GRAPHIUM_PACKAGE = "com.graphium.wallpapers"
         private const val SOURCE_ALL = 0
         private const val SOURCE_GRAPHIUM = 1
