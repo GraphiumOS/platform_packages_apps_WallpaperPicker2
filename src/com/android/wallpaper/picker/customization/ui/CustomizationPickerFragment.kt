@@ -21,6 +21,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
 import android.stats.style.StyleEnums
 import android.view.LayoutInflater
@@ -1163,13 +1164,18 @@ class CustomizationPickerFragment :
         }
         var openGeneration = 0
         var suppressReopen = false
+        var lastApplyAt = -10_000L
         fun panelVisible(): Boolean {
             val sheet = rootView.findViewById<View>(R.id.customization_option_floating_sheet_container)
             return sheet != null && sheet.isShown && sheet.height > dp(80) && sheet.alpha > 0.9f
         }
         fun applyIfEdited(): Boolean {
             val apply = rootView.findViewById<ApplyButton>(R.id.apply_button)
+            // An Apply that was pressed a moment ago is still on its way: it is not pressed twice
+            // (the second one went back as well, and left the editor)
+            if (SystemClock.uptimeMillis() - lastApplyAt < 3000) return true
             if (apply != null && apply.isEnabled && apply.visibility == View.VISIBLE) {
+                lastApplyAt = SystemClock.uptimeMillis()
                 suppressReopen = true
                 apply.performClick()
                 rootView.postDelayed({ suppressReopen = false }, 1600)
@@ -1233,7 +1239,12 @@ class CustomizationPickerFragment :
                     .setMessage(R.string.wallpaper_style_unsaved_message)
                     .setPositiveButton(R.string.wallpaper_style_keep_editing) { _, _ ->
                         applyIfEdited()
-                        goTo()
+                        // The editor puts the panel away by itself when it applies
+                        activeTab = tab
+                        activeWord = word
+                        openedWord = null
+                        paintTabs()
+                        rootView.postDelayed({ ensureOpen() }, 1500)
                     }
                     .setNegativeButton(R.string.wallpaper_style_discard) { _, _ ->
                         lock.resetToCurrent()
