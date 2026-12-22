@@ -1157,6 +1157,7 @@ class CustomizationPickerFragment :
         fun buildTabs(screen: Screen) {
             shownScreen = screen
             activeTab = 0
+            activeWord = null
             tabs.removeAllViews()
             val items =
                 if (screen == Screen.LOCK_SCREEN) {
