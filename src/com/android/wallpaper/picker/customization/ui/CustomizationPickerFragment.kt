@@ -1107,6 +1107,8 @@ class CustomizationPickerFragment :
         }
         // The card of sources, under the tabs, for the screen shown
         val sourcesHolder = FrameLayout(ctx)
+        // As high as the panels of the other tabs, so the tabs stay where they are
+        sourcesHolder.minimumHeight = dp(250)
         sourcesHolder.addView(lock.sourcesView, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         sourcesHolder.addView(home.sourcesView, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         var activeTab = 0
