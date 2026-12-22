@@ -73,7 +73,15 @@ import kotlin.math.min
  * are alive at a time.
  */
 @AndroidEntryPoint(AppCompatActivity::class)
-class ScreenStyleActivity : Hilt_ScreenStyleActivity() {
+class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.picker.AppbarFragment.AppbarFragmentHost {
+
+    // The editor in the bottom sheet is a fragment that needs its host to say these
+    override fun onUpArrowPressed() {
+        onBackPressedDispatcher.onBackPressed()
+    }
+
+    override fun isUpArrowSupported() = true
+
 
     private class Wall(
         val key: String,
