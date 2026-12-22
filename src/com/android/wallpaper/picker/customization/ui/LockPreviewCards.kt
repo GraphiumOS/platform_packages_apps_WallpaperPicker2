@@ -424,6 +424,8 @@ class LockPreviewCards(
     private var pendingWall: Wall? = null
     private var cardsReady = false
     private val chips = LinearLayout(context).apply { orientation = HORIZONTAL }
+    // Declared before the init block, which builds the card of sources while it runs
+    private val sourceThumbs = HashMap<Int, Bitmap>()
     private val chipScroll = HorizontalScrollView(context).apply {
         isHorizontalScrollBarEnabled = false
         addView(chips)
@@ -483,8 +485,6 @@ class LockPreviewCards(
     }
 
     private fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt()
-
-    private val sourceThumbs = HashMap<Int, Bitmap>()
 
     /**
      * Where the wallpapers come from, as a card: Graphium and Device, each with a picture of its
