@@ -38,6 +38,16 @@ public class TrampolinePickerActivity extends FragmentActivity {
     }
 
     private void trampolineForFormFactors() {
+        // Graphium: Wallpaper & style is the page in Settings, with the lock screen and home
+        // screen pages. The original picker is the fallback if Settings has no such page.
+        try {
+            startActivity(new Intent("com.graphium.action.WALLPAPER_STYLE")
+                    .setPackage("com.android.settings"));
+            finish();
+            return;
+        } catch (android.content.ActivityNotFoundException e) {
+            // Falls through to the original picker.
+        }
         Bundle bundle = getIntent().getExtras();
         bundle = (bundle == null) ? new Bundle() : bundle;
         startActivityForResultSafely(
