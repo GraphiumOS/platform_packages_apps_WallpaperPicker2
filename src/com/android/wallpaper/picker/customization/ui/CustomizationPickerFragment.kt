@@ -1263,6 +1263,39 @@ class CustomizationPickerFragment :
          * and not saved asks "keep editing" (saved now) or "discard" (put back as it was).
          * [then] gets how long to wait until the editor has put the panel away.
          */
+        /**
+         * Puts the edit back through the editor's own discard. Back makes the editor ask "keep
+         * editing / discard"; the answer is given for the user as soon as the question is there
+         * (waiting for it, not for a fixed time), so it is never shown for the user to answer again.
+         */
+        fun discardEdits(then: () -> Unit) {
+            lock.resetToCurrent()
+            home.resetToCurrent()
+            LockPreviewState.wallpaperChanged.value = false
+            if (!optionOpen()) {
+                then()
+                return
+            }
+            pendingDiscard = null
+            internalBack = true
+            requireActivity().onBackPressedDispatcher.onBackPressed()
+            internalBack = false
+            var tries = 0
+            lateinit var answer: Runnable
+            answer = Runnable {
+                val question = pendingDiscard
+                if (question != null) {
+                    question.onDiscard.invoke()
+                    pendingDiscard = null
+                    then()
+                } else if (tries++ < 40) {
+                    rootView.postDelayed(answer, 50)
+                } else {
+                    then()
+                }
+            }
+            rootView.postDelayed(answer, 30)
+        }
         fun confirmLeave(then: (Long) -> Unit) {
             val apply = rootView.findViewById<ApplyButton>(R.id.apply_button)
             if (apply == null || !apply.isEnabled || apply.visibility != View.VISIBLE) {
@@ -1287,18 +1320,8 @@ class CustomizationPickerFragment :
                     then(1500L)
                 }
                 .setNegativeButton(R.string.wallpaper_style_discard) { _, _ ->
-                    lock.resetToCurrent()
-                    home.resetToCurrent()
-                    LockPreviewState.wallpaperChanged.value = false
-                    // The editor's own way of putting an edit back: back, then its discard
-                    if (optionOpen()) {
-                        internalBack = true
-                        requireActivity().onBackPressedDispatcher.onBackPressed()
-                        internalBack = false
-                        rootView.postDelayed({ pendingDiscard?.onDiscard?.invoke() }, 150)
-                    }
                     openedWord = null
-                    then(1200L)
+                    discardEdits { then(700L) }
                 }
                 .setOnCancelListener { /* nothing changes */ }
                 .show()
@@ -1357,18 +1380,11 @@ class CustomizationPickerFragment :
                     }
                     // Edited and not saved: the cross puts it all back and goes to the first tab's
                     // panel (Clock, or Colors on the home screen), without asking
-                    lock.resetToCurrent()
-                    home.resetToCurrent()
-                    LockPreviewState.wallpaperChanged.value = false
-                    internalBack = true
-                    requireActivity().onBackPressedDispatcher.onBackPressed()
-                    internalBack = false
-                    rootView.postDelayed({ pendingDiscard?.onDiscard?.invoke() }, 150)
                     activeTab = 1
                     activeWord = if (shownScreen == Screen.LOCK_SCREEN) "clock" else "color"
                     openedWord = null
                     paintTabs()
-                    rootView.postDelayed({ ensureOpen() }, 1200)
+                    discardEdits { rootView.postDelayed({ ensureOpen() }, 700) }
                 }
             },
         )
