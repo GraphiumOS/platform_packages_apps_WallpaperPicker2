@@ -1152,16 +1152,13 @@ class CustomizationPickerFragment :
         }
         fun selectTab(tab: Int, word: String?) {
             if (word == null) {
-                closeOption()
-                // Wallpaper again hides or shows the sources
-                sourcesWanted = if (activeTab == 0) !sourcesWanted else true
-                activeTab = 0
-                activeWord = null
+                // Photo: the file browser; the tab that is open stays
+                browsingLock = shownScreen == Screen.LOCK_SCREEN
+                browsePicker.launch(arrayOf("image/*"))
+                return
             } else if (tab == activeTab) {
-                closeOption()
-                activeTab = 0
-                activeWord = null
-                sourcesWanted = true
+                // The same tab again keeps its panel (there is always one open)
+                return
             } else {
                 sourcesWanted = false
                 activeTab = tab
@@ -1180,19 +1177,20 @@ class CustomizationPickerFragment :
         }
         fun buildTabs(screen: Screen) {
             shownScreen = screen
-            activeTab = 0
-            activeWord = null
+            // The second tab (Clock, or Colors on the home screen) is the one open at the start
+            activeTab = 1
+            activeWord = if (screen == Screen.LOCK_SCREEN) "clock" else "color"
             tabs.removeAllViews()
             val items =
                 if (screen == Screen.LOCK_SCREEN) {
                     listOf(
-                        R.string.wallpaper_style_wallpaper to null,
+                        R.string.wallpaper_style_photo to null,
                         R.string.wallpaper_style_clock to "clock",
                         R.string.wallpaper_style_shortcuts to "shortcut",
                     )
                 } else {
                     listOf(
-                        R.string.wallpaper_style_wallpaper to null,
+                        R.string.wallpaper_style_photo to null,
                         R.string.wallpaper_style_colors to "color",
                         R.string.wallpaper_style_icons to "icon",
                         R.string.wallpaper_style_grid to "grid",
@@ -1226,7 +1224,6 @@ class CustomizationPickerFragment :
             isClickable = true
             addView(stack, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
             addView(tabs, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { setMargins(0, 0, 0, 0) })
-            addView(sourcesHolder, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(0, dp(14), 0, 0) })
         }
         // It covers the original pager, in the colour of the page
         ColorUpdateBinder.bind(
@@ -1241,6 +1238,30 @@ class CustomizationPickerFragment :
         rootView.findViewById<View>(R.id.preview_pager)?.visibility = View.GONE
         val startScreen = customizationPickerViewModel.selectedPreviewScreen.value
         show(startScreen)
+        sourcesWanted = false
+        // The panel of the first tab opens by itself once the editor has made its rows
+        var openTries = 0
+        lateinit var openDefault: Runnable
+        openDefault = Runnable {
+            if (!isAdded) return@Runnable
+            val word = activeWord
+            if (word != null && !optionOpen() && openTries++ < 20) {
+                rowWith(word)?.performClick()
+                rootView.postDelayed(openDefault, 500)
+            }
+        }
+        rootView.postDelayed(openDefault, 400)
+        // Sliding to another wallpaper is a change to apply: the Apply button is lit
+        rootView.findViewById<ApplyButton>(R.id.apply_button)?.let { apply ->
+            lateinit var lit: Runnable
+            lit = Runnable {
+                if (lock.hasChange() || home.hasChange()) {
+                    apply.setApplyButtonState(ApplyButton.ApplyButtonState.APPLY_BUTTON_ENABLED)
+                }
+                if (isAdded) rootView.postDelayed(lit, 300)
+            }
+            rootView.postDelayed(lit, 1000)
+        }
         // The Wallpaper tab is the one that is open at the start (the sources card under the tabs).
         // A pick in a panel (a clock, a colour, a shortcut) is shown in the previews as it is made,
         // without applying: the editor's own Apply stays for the end. When the previews do not
@@ -1274,6 +1295,14 @@ class CustomizationPickerFragment :
             home.applyWallpaper {}
             lock.rerenderPreviews(1500)
             home.rerenderPreviews(1500)
+            // The editor puts the panel away when it applies: the open tab's panel comes back
+            rootView.postDelayed(
+                {
+                    val word = activeWord
+                    if (isAdded && word != null && !optionOpen()) rowWith(word)?.performClick()
+                },
+                1400,
+            )
         }
     }
 

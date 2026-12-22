@@ -45,6 +45,7 @@
         <item quantity="other">%d wallpapers</item>
     </plurals>
     <string name="wallpaper_style_cocoon_timer">Timer</string>
+    <string name="wallpaper_style_photo">Photo</string>
     <string name="wallpaper_style_wallpaper">Wallpaper</string>
     <string name="wallpaper_style_clock">Clock</string>
     <string name="wallpaper_style_cocoon">Cocoon</string>

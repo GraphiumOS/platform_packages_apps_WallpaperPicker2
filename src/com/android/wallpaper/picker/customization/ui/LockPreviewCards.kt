@@ -485,6 +485,7 @@ class LockPreviewCards(
     private var walls = ArrayList<Wall>()
     private var filter = SOURCE_ALL
     private var pendingWall: Wall? = null
+    private var appliedWall: Wall? = null
     private var cardsReady = false
     private val chips = LinearLayout(context).apply { orientation = HORIZONTAL }
     // Declared before the init block, which builds the card of sources while it runs
@@ -668,8 +669,15 @@ class LockPreviewCards(
     }
 
     /** Sets the wallpaper of the card in the middle for this screen; [onDone] says if it worked. */
+    /** A wallpaper other than the one in use is in the middle: there is something to apply. */
+    fun hasChange(): Boolean {
+        val wall = pendingWall ?: return false
+        return wall.source != SOURCE_CURRENT && wall !== appliedWall
+    }
+
     fun applyWallpaper(onDone: (Boolean) -> Unit) {
         val wall = pendingWall
+        if (wall != null && wall.source != SOURCE_CURRENT) appliedWall = wall
         if (wall == null || wall.source == SOURCE_CURRENT) {
             onDone(true)
             return
