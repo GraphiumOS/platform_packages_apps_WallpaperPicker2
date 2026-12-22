@@ -1066,10 +1066,14 @@ class CustomizationPickerFragment :
         val density = resources.displayMetrics.density
         fun dp(value: Int) = (value * density).toInt()
 
-        val lock = LockPreviewCards(ctx, true) {
-            browsingLock = true
-            browsePicker.launch(arrayOf("image/*"))
-        }
+        val lock = LockPreviewCards(
+            ctx,
+            true,
+            {
+                browsingLock = true
+                browsePicker.launch(arrayOf("image/*"))
+            },
+        )
         val home = LockPreviewCards(
             ctx,
             false,
