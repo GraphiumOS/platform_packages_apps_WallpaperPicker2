@@ -283,8 +283,8 @@ class ScreenStyleActivity : Activity() {
         }
     }
 
-    private fun bitmapOf(wall: Wall, width: Int, height: Int): Bitmap? =
-        try {
+    private fun bitmapOf(wall: Wall, width: Int, height: Int): Bitmap? {
+        return try {
             when (wall.source) {
                 SOURCE_GRAPHIUM -> {
                     val res = packageManager.getResourcesForApplication(GRAPHIUM_PACKAGE)
@@ -329,6 +329,7 @@ class ScreenStyleActivity : Activity() {
         } catch (e: Exception) {
             null
         }
+    }
 
     private fun fullBitmap(wall: Wall): Bitmap? =
         when (wall.source) {
