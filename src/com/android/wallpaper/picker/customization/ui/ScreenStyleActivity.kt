@@ -228,7 +228,16 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
             override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
                 val handled = super.dispatchTouchEvent(ev)
                 if (ev.actionMasked == android.view.MotionEvent.ACTION_UP) {
-                    postDelayed({ if (pressEditorApply()) rerenderPreviews(700) }, 300)
+                    postDelayed(
+                        {
+                            if (pressEditorApply()) {
+                                rerenderPreviews(700)
+                                // Applying closes the editor's panel, so it is opened again
+                                postDelayed({ reopenSheet() }, 900)
+                            }
+                        },
+                        300,
+                    )
                 }
                 return handled
             }
@@ -330,6 +339,7 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
             container.visibility = View.VISIBLE
             panelHost.removeAllViews()
             panelHost.addView(container, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            panelHost.minimumHeight = 0
         } else if (tries < 80) {
             sheetLayer.postDelayed({ adoptPanel(tries + 1) }, 50)
         }
@@ -360,12 +370,28 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
     }
 
     /** Shows the original editor (clock, Cocoon, shortcuts and the rest) in a bottom sheet. */
-    private fun openSheet(destination: String) {
+    /** Opens the same panel again, in place, after the editor closed it by applying. */
+    private fun reopenSheet() {
+        val kind = panelKind ?: return
+        if (kind == "cocoon" || kind == "wallpaper" || sheetLayer.visibility != View.VISIBLE) return
+        // The sheet keeps its height meanwhile, so the cards do not jump
+        panelHost.minimumHeight = panelHost.height
+        supportFragmentManager.findFragmentById(R.id.fragment_container)?.let {
+            supportFragmentManager.beginTransaction().remove(it).commitNow()
+        }
+        panelHost.removeAllViews()
+        viewModelStore.clear()
+        openSheet(kind, animate = false)
+    }
+
+    private fun openSheet(destination: String, animate: Boolean = true) {
         panelKind = destination
         sheetLayer.visibility = View.VISIBLE
-        sheetLayer.translationY = dp(160).toFloat()
-        sheetLayer.alpha = 0f
-        sheetLayer.animate().translationY(0f).alpha(1f).setDuration(220).start()
+        if (animate) {
+            sheetLayer.translationY = dp(160).toFloat()
+            sheetLayer.alpha = 0f
+            sheetLayer.animate().translationY(0f).alpha(1f).setDuration(220).start()
+        }
         if (destination == "cocoon" || destination == "wallpaper") {
             // These have no panel in the original editor, so they have their own here
             showPanel(true)
