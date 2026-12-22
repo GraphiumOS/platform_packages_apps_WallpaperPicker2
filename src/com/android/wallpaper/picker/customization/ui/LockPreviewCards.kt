@@ -591,9 +591,10 @@ class LockPreviewCards(
                     textSize = 15f
                     setTextColor(Color.WHITE)
                 })
-                if (count >= 0) {
+                // Browse has no count, but keeps the line so the cards are as high as each other
+                run {
                     addView(TextView(context).apply {
-                        text = context.resources.getQuantityString(R.plurals.wallpaper_style_count, count, count)
+                        text = if (count >= 0) context.resources.getQuantityString(R.plurals.wallpaper_style_count, count, count) else " "
                         textSize = 12f
                         setTextColor(Color.argb(190, 255, 255, 255))
                     })
