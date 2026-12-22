@@ -400,9 +400,10 @@ class ScreenStyleActivity : Activity() {
             )
             workspaceSurface.holder.addCallback(
                 object : SurfaceHolder.Callback {
-                    override fun surfaceCreated(holder: SurfaceHolder) = renderPreview()
+                    override fun surfaceCreated(holder: SurfaceHolder) {}
 
-                    override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, ht: Int) {}
+                    // The size is known here; asking before it would render a preview of no size
+                    override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, ht: Int) = renderPreview()
 
                     override fun surfaceDestroyed(holder: SurfaceHolder) = releasePreview()
                 }
@@ -431,7 +432,8 @@ class ScreenStyleActivity : Activity() {
 
         fun renderPreview() {
             // The preview is asked for once the wallpaper is known, so it has its colours
-            if (bitmap == null || !previewUtils.supportsPreview() || !workspaceSurface.holder.surface.isValid) return
+            if (alive || bitmap == null || !previewUtils.supportsPreview()) return
+            if (!workspaceSurface.holder.surface.isValid || workspaceSurface.holder.surfaceFrame.isEmpty) return
             alive = true
             val mine = ++generation
             val frameSize = workspaceSurface.holder.surfaceFrame
