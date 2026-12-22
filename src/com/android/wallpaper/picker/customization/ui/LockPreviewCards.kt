@@ -556,7 +556,7 @@ class LockPreviewCards(
         }
     }
 
-    /** Shows or hides the drop-down of wallpaper sources. */
+    /** Shows or hides the card of wallpaper sources. */
     var sourcesVisible: Boolean
         get() = chipScroll.visibility == VISIBLE
         set(value) {

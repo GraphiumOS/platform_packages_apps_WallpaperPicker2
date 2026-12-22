@@ -1090,7 +1090,7 @@ class CustomizationPickerFragment :
             customizationPickerViewModel.selectPreviewScreen(screen)
         }
 
-        // The tabs: Wallpaper (the sources drop-down) and, for the screen shown, its options. The
+        // The tabs: Wallpaper (the sources card) and, for the screen shown, its options. The
         // options are the original rows, which are not shown: a tab presses its row. The same tab
         // again puts its panel away.
         val tabs = LinearLayout(ctx).apply {
