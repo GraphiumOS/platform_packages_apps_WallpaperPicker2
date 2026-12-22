@@ -16,7 +16,11 @@
 
 package com.android.wallpaper.picker.customization.ui
 
-import android.app.Activity
+import android.graphics.drawable.ColorDrawable
+import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.app.AppCompatActivity
+import com.google.android.material.color.MaterialColors
+import dagger.hilt.android.AndroidEntryPoint
 import android.app.WallpaperColors
 import android.app.WallpaperManager
 import android.content.ContentUris
@@ -44,7 +48,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.view.Window
 import android.view.WindowInsets
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
@@ -70,7 +73,8 @@ import kotlin.math.min
  * scroll away give their preview back, so only the ones in view (the centre and the two beside it)
  * are alive at a time.
  */
-class ScreenStyleActivity : Activity() {
+@AndroidEntryPoint(AppCompatActivity::class)
+class ScreenStyleActivity : Hilt_ScreenStyleActivity() {
 
     private class Wall(
         val key: String,
@@ -110,11 +114,11 @@ class ScreenStyleActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        requestWindowFeature(Window.FEATURE_NO_TITLE)
         collectWalls()
 
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        root.setBackgroundColor(attr(android.R.attr.colorBackground))
+        val surface = MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurfaceContainer, Color.BLACK)
+        root.setBackgroundColor(surface)
         root.setOnApplyWindowInsetsListener { view, insets ->
             val bars = insets.getInsets(WindowInsets.Type.systemBars())
             view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
@@ -202,7 +206,75 @@ class ScreenStyleActivity : Activity() {
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(0, dp(4), 0, dp(12)) },
         )
 
-        setContentView(root)
+        // The bottom sheet with the original editor, over everything
+        sheetLayer = FrameLayout(this).apply { visibility = View.GONE }
+        sheetLayer.addView(
+            View(this).apply {
+                setBackgroundColor(Color.argb(140, 0, 0, 0))
+                setOnClickListener { closeSheet() }
+            },
+            FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT),
+        )
+        val sheet = FrameLayout(this).apply {
+            id = R.id.fragment_container
+            clipToOutline = true
+            background = GradientDrawable().apply {
+                setColor(surface)
+                cornerRadii = floatArrayOf(dp(32).toFloat(), dp(32).toFloat(), dp(32).toFloat(), dp(32).toFloat(), 0f, 0f, 0f, 0f)
+            }
+        }
+        sheetLayer.addView(
+            sheet,
+            FrameLayout.LayoutParams(MATCH_PARENT, (resources.displayMetrics.heightPixels * SHEET_HEIGHT).toInt(), Gravity.BOTTOM),
+        )
+        val content = FrameLayout(this)
+        content.addView(root, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        content.addView(sheetLayer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        window.setBackgroundDrawable(ColorDrawable(surface))
+        setContentView(content)
+
+        // Back closes the sheet first
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    if (sheetLayer.visibility == View.VISIBLE) {
+                        closeSheet()
+                    } else {
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                    }
+                }
+            },
+        )
+    }
+
+    private lateinit var sheetLayer: FrameLayout
+
+    /** Shows the original editor (clock, Cocoon, shortcuts and the rest) in a bottom sheet. */
+    private fun openSheet() {
+        sheetLayer.visibility = View.VISIBLE
+        sheetLayer.alpha = 0f
+        sheetLayer.animate().alpha(1f).setDuration(160).start()
+        supportFragmentManager
+            .beginTransaction()
+            .replace(
+                R.id.fragment_container,
+                CustomizationPickerFragment().apply {
+                    arguments = Bundle().apply {
+                        putString(KEY_OPEN_SCREEN, if (isLock) SCREEN_LOCK else SCREEN_HOME)
+                        putBoolean(CustomizationPickerFragment.KEY_AFTER_ENTER_ANIMATION, true)
+                    }
+                },
+            )
+            .commit()
+    }
+
+    private fun closeSheet() {
+        supportFragmentManager.findFragmentById(R.id.fragment_container)?.let {
+            supportFragmentManager.beginTransaction().remove(it).commit()
+        }
+        sheetLayer.visibility = View.GONE
     }
 
     override fun onDestroy() {
@@ -211,13 +283,7 @@ class ScreenStyleActivity : Activity() {
     }
 
     /** The clock, Cocoon and shortcuts are edited in the original editor, opened on this screen. */
-    private fun openOptions() {
-        startActivity(
-            Intent(this, CustomizationPickerActivity::class.java)
-                .putExtra(KEY_SKIP_SPLIT, true)
-                .putExtra(KEY_OPEN_SCREEN, if (isLock) SCREEN_LOCK else SCREEN_HOME)
-        )
-    }
+    private fun openOptions() = openSheet()
 
     // ---- Wallpapers ----------------------------------------------------------------------
 
@@ -600,7 +666,7 @@ class ScreenStyleActivity : Activity() {
         TextView(this).apply {
             text = value
             textSize = size
-            setTextColor(attr(android.R.attr.textColorPrimary))
+            setTextColor(MaterialColors.getColor(this@ScreenStyleActivity, com.google.android.material.R.attr.colorOnSurface, Color.WHITE))
         }
 
     private fun pill(label: String, filled: Boolean, onClick: () -> Unit): TextView =
@@ -610,9 +676,9 @@ class ScreenStyleActivity : Activity() {
             background =
                 GradientDrawable().apply {
                     cornerRadius = dp(24).toFloat()
-                    setColor(if (filled) attr(android.R.attr.colorAccent) else Color.argb(32, 128, 128, 128))
+                    setColor(if (filled) MaterialColors.getColor(this@ScreenStyleActivity, com.google.android.material.R.attr.colorPrimary, Color.WHITE) else Color.argb(32, 128, 128, 128))
                 }
-            if (filled) setTextColor(attr(android.R.attr.textColorPrimaryInverse))
+            if (filled) setTextColor(MaterialColors.getColor(this@ScreenStyleActivity, com.google.android.material.R.attr.colorOnPrimary, Color.BLACK))
             setOnClickListener { onClick() }
         }
 
@@ -639,6 +705,8 @@ class ScreenStyleActivity : Activity() {
         private const val SIDE_SHRINK = 0.1f
         /** The corner radius of a card, in dp. */
         private const val CORNER_RADIUS = 48
+        /** How much of the screen's height the bottom sheet takes. */
+        private const val SHEET_HEIGHT = 0.88f
         /** Only the card in the middle and the one on each side have a live preview. */
         private const val LIVE_DISTANCE = 1.3f
     }
