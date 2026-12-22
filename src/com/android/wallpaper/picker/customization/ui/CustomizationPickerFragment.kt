@@ -194,6 +194,10 @@ class CustomizationPickerFragment :
             // Fragment is being restored, not initial creation
             isInitialCreation = false
         }
+        // Graphium: opened from the first page, after the activity's enter animation has ended.
+        if (arguments?.getBoolean(KEY_AFTER_ENTER_ANIMATION) == true) {
+            isInitialCreation = false
+        }
 
         if (BaseFlags.get(requireContext()).isAiClocksEnabled(requireContext())) {
             clockEditorLauncher =
@@ -1426,6 +1430,7 @@ class CustomizationPickerFragment :
     }
 
     companion object {
+        const val KEY_AFTER_ENTER_ANIMATION = "after_enter_animation"
         private const val ANIMATION_DURATION = 200
         private const val CLOCK_EDITOR_APPLICATION_RESULT = "IS_CLOCK_APPLIED_SUCCESS"
     }

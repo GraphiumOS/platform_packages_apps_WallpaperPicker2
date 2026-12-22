@@ -214,7 +214,14 @@ class CustomizationPickerActivity :
 
     /** Opens the editor, for the screen that was picked on the first page. */
     fun showPicker() {
-        val picker = CustomizationPickerFragment().apply { arguments = pickerArgs }
+        val picker =
+            CustomizationPickerFragment().apply {
+                arguments =
+                    Bundle(pickerArgs ?: Bundle()).apply {
+                        // The enter animation was over when the first page showed.
+                        putBoolean(CustomizationPickerFragment.KEY_AFTER_ENTER_ANIMATION, true)
+                    }
+            }
         supportFragmentManager
             .beginTransaction()
             .replace(R.id.fragment_container, picker, CUSTOMIZATION_PICKER_FRAGMENT_TAG)
