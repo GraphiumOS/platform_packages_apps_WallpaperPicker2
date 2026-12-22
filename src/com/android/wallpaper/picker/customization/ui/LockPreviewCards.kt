@@ -566,6 +566,6 @@ class LockPreviewCards(
         private const val CARD_HEIGHT = 0.98f
         private const val SIDE_SHRINK = 0.1f
         private const val LIVE_DISTANCE = 2.2f
-        private const val CORNER_RADIUS = 40
+        private const val CORNER_RADIUS = 25
     }
 }

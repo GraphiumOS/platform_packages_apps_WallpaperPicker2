@@ -911,6 +911,6 @@ class ScreenStyleActivity : Hilt_ScreenStyleActivity(), com.android.wallpaper.pi
         /** How many card widths away a card still has its preview ready (centre, 1 and 2 aside). */
         private const val LIVE_DISTANCE = 2.2f
         /** The corner radius of a card, in dp. */
-        private const val CORNER_RADIUS = 40
+        private const val CORNER_RADIUS = 25
     }
 }
