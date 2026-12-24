@@ -18,7 +18,6 @@ package com.android.wallpaper.picker.customization.ui.view
 
 import android.content.Context
 import android.util.AttributeSet
-import android.view.View
 import android.widget.FrameLayout
 import androidx.recyclerview.widget.RecyclerView
 import com.android.wallpaper.R
@@ -39,14 +38,6 @@ class FloatingToolbar(
 
     init {
         inflate(context, R.layout.floating_toolbar, this)
-        // The tabs are not in a container: they sit straight on the page
-        // (the panels tint this background, so it stays, as a drawable that takes no colour)
-        findViewById<View>(R.id.floating_toolbar_tab_container)?.background =
-            object : android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT) {
-                override fun setTint(tintColor: Int) {}
-
-                override fun setTintList(tint: android.content.res.ColorStateList?) {}
-            }
         tabList =
             requireViewById<RecyclerView>(R.id.tab_list).apply {
                 itemAnimator = TabItemAnimator()

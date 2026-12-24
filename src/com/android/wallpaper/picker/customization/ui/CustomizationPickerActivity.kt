@@ -172,10 +172,6 @@ class CustomizationPickerActivity :
                 Bundle().apply {
                     putString(KEY_SHORTCUT_SLOT_ID, intent.extras?.getString(KEY_SHORTCUT_SLOT_ID))
                     putString(WALLPAPER_LAUNCH_SOURCE, wallpaperLaunchSource)
-                    putString(
-                        ScreenStyleActivity.KEY_OPEN_SCREEN,
-                        intent.extras?.getString(ScreenStyleActivity.KEY_OPEN_SCREEN),
-                    )
                 }
 
             if (isDesktopStreamlineEnabled && destination == DESTINATION_WALLPAPER_CATEGORIES) {
@@ -208,24 +204,6 @@ class CustomizationPickerActivity :
                     .commit()
             }
         }
-    }
-
-    private var pickerArgs: Bundle? = null
-
-    /** Opens the editor, for the screen that was picked on the first page. */
-    fun showPicker() {
-        val picker =
-            CustomizationPickerFragment().apply {
-                arguments =
-                    Bundle(pickerArgs ?: Bundle()).apply {
-                        // The enter animation was over when the first page showed.
-                        putBoolean(CustomizationPickerFragment.KEY_AFTER_ENTER_ANIMATION, true)
-                    }
-            }
-        supportFragmentManager
-            .beginTransaction()
-            .replace(R.id.fragment_container, picker, CUSTOMIZATION_PICKER_FRAGMENT_TAG)
-            .commit()
     }
 
     override fun onResume() {

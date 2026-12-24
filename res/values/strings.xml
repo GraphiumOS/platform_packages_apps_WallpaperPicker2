@@ -40,49 +40,6 @@
 
     <!-- Error message indicating the app could not successfully set an image as the device
          wallpaper. [CHAR LIMIT=100] -->
-    <plurals name="wallpaper_style_count">
-        <item quantity="one">%d wallpaper</item>
-        <item quantity="other">%d wallpapers</item>
-    </plurals>
-    <string name="wallpaper_style_cocoon_timer">Timer</string>
-    <string name="wallpaper_style_photo">Photo</string>
-    <string name="wallpaper_style_home_screen">Home</string>
-    <string name="wallpaper_style_lock_screen">Lock</string>
-    <string name="wallpaper_style_unsaved_title">Unsaved changes</string>
-    <string name="wallpaper_style_unsaved_message">Save what you changed here before you leave this tab?</string>
-    <string name="wallpaper_style_keep_editing">Keep editing</string>
-    <string name="wallpaper_style_discard">Discard</string>
-    <string name="wallpaper_style_wallpaper">Wallpaper</string>
-    <string name="wallpaper_style_clock">Clock</string>
-    <string name="wallpaper_style_cocoon">Cocoon</string>
-    <string name="wallpaper_style_icons">Icons</string>
-    <string name="wallpaper_style_colors">Colors</string>
-    <string name="wallpaper_style_grid">Grid</string>
-    <string name="wallpaper_style_layout">Layout</string>
-    <string name="wallpaper_style_notifications">Notifications</string>
-    <string name="wallpaper_style_more">More</string>
-    <string name="wallpaper_style_cocoon_off">Off</string>
-    <string name="wallpaper_style_cocoon_water">Water</string>
-    <string name="wallpaper_style_cocoon_simple">Simple</string>
-    <string name="wallpaper_style_cocoon_still">Still</string>
-    <string name="cocoon_option_style">Cocoon</string>
-    <string name="cocoon_option_on">On</string>
-    <string name="cocoon_option_motion">Motion</string>
-    <string name="cocoon_option_content">Content</string>
-    <string name="cocoon_content_phone">Follow phone</string>
-    <string name="cocoon_content_all">Everything</string>
-    <string name="cocoon_content_names">Names only</string>
-    <string name="cocoon_option_feel">Feel</string>
-    <string name="cocoon_option_curves_on">Curves on</string>
-    <string name="cocoon_option_curves_off">Curves off</string>
-    <string name="cocoon_option_haptics_on">Haptics on</string>
-    <string name="cocoon_option_haptics_off">Haptics off</string>
-    <string name="wallpaper_style_shortcuts">Shortcuts</string>
-    <string name="wallpaper_style_current">Current</string>
-    <string name="wallpaper_style_all">All</string>
-    <string name="wallpaper_style_graphium">Graphium</string>
-    <string name="wallpaper_style_device">Device</string>
-    <string name="wallpaper_style_browse">Browse…</string>
     <string name="set_wallpaper_error_message">Unable to set wallpaper.</string>
 
     <!-- Error message indicating the app could not load the user-selected wallpaper image for

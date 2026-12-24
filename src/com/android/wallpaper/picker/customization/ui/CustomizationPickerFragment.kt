@@ -21,16 +21,12 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
-import android.os.SystemClock
 import android.provider.Settings
 import android.stats.style.StyleEnums
 import android.view.LayoutInflater
 import android.view.SurfaceView
-import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.ViewGroup.MarginLayoutParams
 import android.view.ViewStub
 import android.view.accessibility.AccessibilityEvent
@@ -38,7 +34,6 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeProvider
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toolbar
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.addCallback
@@ -84,7 +79,6 @@ import com.android.wallpaper.picker.common.preview.ui.binder.WorkspaceBinder
 import com.android.wallpaper.picker.customization.ui.CustomizationPickerActivity.ActivityEnterAnimationCallback
 import com.android.wallpaper.picker.customization.ui.CustomizationPickerActivity.Companion.CUSTOMIZATION_PICKER_ACTIVITY_TASK_ID
 import com.android.wallpaper.picker.customization.ui.binder.ColorUpdateBinder
-import com.android.wallpaper.picker.customization.ui.view.ApplyButton
 import com.android.wallpaper.picker.customization.ui.binder.CustomizationOptionsBinder
 import com.android.wallpaper.picker.customization.ui.binder.CustomizationPickerBinder2
 import com.android.wallpaper.picker.customization.ui.binder.CustomizationPickerBinder2.CustomizationPickerBinding
@@ -136,7 +130,6 @@ class CustomizationPickerFragment :
     @Inject lateinit var colorUpdateViewModel: ColorUpdateViewModel
     @Inject lateinit var clockViewFactory: ClockViewFactory
     @Inject lateinit var workspaceBinder: WorkspaceBinder
-    @Inject lateinit var workspaceCallbackBinder: com.android.wallpaper.picker.common.preview.ui.binder.WorkspaceCallbackBinder
     @Inject lateinit var displayUtils: DisplayUtils
     @Inject lateinit var wallpaperConnectionUtils: WallpaperConnectionUtils
     @Inject lateinit var persistentWallpaperModelRepository: PersistentWallpaperModelRepository
@@ -199,16 +192,6 @@ class CustomizationPickerFragment :
 
         if (savedInstanceState != null) {
             // Fragment is being restored, not initial creation
-            isInitialCreation = false
-        }
-        // Graphium: opened for one screen from the lock screen or home screen page.
-        arguments?.getString(ScreenStyleActivity.KEY_OPEN_SCREEN)?.let {
-            customizationPickerViewModel.selectPreviewScreen(
-                if (it == ScreenStyleActivity.SCREEN_HOME) Screen.HOME_SCREEN else Screen.LOCK_SCREEN
-            )
-        }
-        // Graphium: opened from the first page, after the activity's enter animation has ended.
-        if (arguments?.getBoolean(KEY_AFTER_ENTER_ANIMATION) == true) {
             isInitialCreation = false
         }
 
@@ -469,7 +452,6 @@ class CustomizationPickerFragment :
             previewPagerViews = previewPagerViews,
             isFirstBinding = savedInstanceState == null,
         )
-        installWallpaperSlider(view)
 
         // Inflate the views of customization options only when options data is ready.
         viewLifecycleOwner.lifecycleScope.launch {
@@ -1045,490 +1027,6 @@ class CustomizationPickerFragment :
         onBackPressedCallback?.remove()
     }
 
-    private var lockCards: LockPreviewCards? = null
-    private var homeCards: LockPreviewCards? = null
-    private var browsingLock = true
-
-    private val browsePicker =
-        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            uri?.let { (if (browsingLock) lockCards else homeCards)?.onBrowsed(it) }
-        }
-
-    /**
-     * Graphium: the original pager of the lock screen and home screen previews is covered by a
-     * slider of the wallpapers, each with the real preview of the screen on it. There is no switch
-     * between the screens: the editor is the lock screen's, or the home screen's when it is opened
-     * from the launcher. What the cards chose is applied together with the editor's own Apply.
-     */
-    private fun installWallpaperSlider(rootView: View) {
-        val ctx = requireContext()
-        val header: ViewGroup = rootView.requireViewById(R.id.preview_header)
-        val density = resources.displayMetrics.density
-        fun dp(value: Int) = (value * density).toInt()
-
-        val lock = LockPreviewCards(
-            ctx,
-            true,
-            {
-                browsingLock = true
-                browsePicker.launch(arrayOf("image/*"))
-            },
-        )
-        val home = LockPreviewCards(
-            ctx,
-            false,
-            {
-                browsingLock = false
-                browsePicker.launch(arrayOf("image/*"))
-            },
-            { callback ->
-                // The real home screen is kept in step with the grid, icon and colour picks, as in
-                // the original editor (the callback is how the launcher is told)
-                if (callback == null) {
-                    workspaceCallbackBinder.unbind()
-                } else {
-                    workspaceCallbackBinder.bind(
-                        workspaceCallback = callback,
-                        viewModel = customizationPickerViewModel.customizationOptionsViewModel,
-                        colorUpdateViewModel = colorUpdateViewModel,
-                        screen = Screen.HOME_SCREEN,
-                        clockViewFactory = clockViewFactory,
-                        lifecycleOwner = viewLifecycleOwner,
-                    )
-                }
-            },
-        )
-        lockCards = lock
-        homeCards = home
-
-        val stack = FrameLayout(ctx)
-        stack.addView(lock, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        stack.addView(home, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-
-        // Only one mode: the lock screen, or the home screen (when the editor is opened from the
-        // launcher). There is no switch between them. The tabs are made below.
-        var tabBuilder: ((Screen) -> Unit)? = null
-        val sourcesHolder = FrameLayout(ctx)
-        var shownNow = Screen.LOCK_SCREEN
-        var sourcesWanted = true
-        fun applySources() {
-            lock.sourcesView.visibility = if (shownNow == Screen.LOCK_SCREEN) View.VISIBLE else View.GONE
-            home.sourcesView.visibility = if (shownNow == Screen.HOME_SCREEN) View.VISIBLE else View.GONE
-            // Like the panels of the other tabs, the sources come up from the bottom, and go back
-            // down when another tab is opened
-            val holder = sourcesHolder
-            holder.animate().cancel()
-            if (sourcesWanted) {
-                if (holder.visibility != View.VISIBLE) {
-                    holder.visibility = View.VISIBLE
-                    holder.translationY = (holder.height.takeIf { it > 0 } ?: dp(260)).toFloat()
-                }
-                holder.animate().translationY(0f).setDuration(280).start()
-            } else if (holder.visibility == View.VISIBLE) {
-                holder.animate().translationY(holder.height.toFloat()).setDuration(220)
-                    .withEndAction { holder.visibility = View.GONE }.start()
-            }
-        }
-        fun show(screen: Screen) {
-            // The one not shown is gone, so that its previews are given back and cannot show through
-            lock.visibility = if (screen == Screen.LOCK_SCREEN) View.VISIBLE else View.GONE
-            home.visibility = if (screen == Screen.HOME_SCREEN) View.VISIBLE else View.GONE
-            shownNow = screen
-            applySources()
-            tabBuilder?.invoke(screen)
-            customizationPickerViewModel.selectPreviewScreen(screen)
-        }
-
-        // The tabs: Wallpaper (the sources card) and, for the screen shown, its options. The
-        // options are the original rows, which are not shown: a tab presses its row. The same tab
-        // again puts its panel away.
-        val tabs = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            tag = "graphium_tabs"
-        }
-        // The card of sources, under the tabs, for the screen shown
-        sourcesHolder.addView(lock.sourcesView, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        sourcesHolder.addView(home.sourcesView, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        var activeTab = 0
-        // The word of the open tab's row, null when the Wallpaper tab is the one that is open
-        var activeWord: String? = null
-        var shownScreen = Screen.LOCK_SCREEN
-        fun rows(): ViewGroup? =
-            rootView.findViewById(
-                if (shownScreen == Screen.LOCK_SCREEN) R.id.lock_customization_option_container
-                else R.id.home_customization_option_container
-            )
-        // The row whose title has the word in it
-        fun rowWith(word: String): View? {
-            val container = rows() ?: return null
-            for (i in 0 until container.childCount) {
-                val child = container.getChildAt(i)
-                val title = child.findViewById<TextView>(R.id.option_entry_title)?.text?.toString()
-                // A word, or several to choose from ("grid|layout")
-                if (title != null && word.split('|').any { title.lowercase().contains(it) }) return child
-            }
-            return null
-        }
-        var internalBack = false
-        fun optionOpen() =
-            customizationPickerViewModel.customizationOptionsViewModel.selectedOption.value != null
-        fun closeOption() {
-            if (optionOpen()) {
-                internalBack = true
-                requireActivity().onBackPressedDispatcher.onBackPressed()
-                internalBack = false
-            }
-        }
-        fun paintTabs() {
-            // The tab that is open is the strong one (bold, with an outline); the others are lighter
-            for (i in 0 until tabs.childCount) {
-                val tab = tabs.getChildAt(i) as? TextView ?: continue
-                val open = i == activeTab
-                tab.alpha = if (open) 1f else 0.85f
-                tab.setTypeface(null, if (open) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
-                (tab.background as? android.graphics.drawable.GradientDrawable)?.setStroke(
-                    if (open) dp(2) else 0,
-                    Color.argb(160, 128, 128, 128),
-                )
-            }
-        }
-        // The row the editor has open, as far as the tabs know. The editor opens one panel at a time,
-        // and changing from one to another goes through closing: an edited panel is applied first
-        // (back would ask "keep editing / discard"), then the next is opened, step by step, until
-        // the panel shown is the one of the tab.
-        var openedWord: String? = null
-        var pendingDiscard: com.android.wallpaper.picker.customization.ui.viewmodel.DiscardChangesDialogViewModel? = null
-        viewLifecycleOwner.lifecycleScope.launch {
-            customizationPickerViewModel.customizationOptionsViewModel.discardChangesDialogViewModel.collect {
-                pendingDiscard = it
-            }
-        }
-        var openGeneration = 0
-        var suppressReopen = false
-        var lastApplyAt = -10_000L
-        fun panelVisible(): Boolean {
-            val sheet = rootView.findViewById<View>(R.id.customization_option_floating_sheet_container)
-            return sheet != null && sheet.isShown && sheet.height > dp(80) && sheet.alpha > 0.9f
-        }
-        fun applyIfEdited(): Boolean {
-            val apply = rootView.findViewById<ApplyButton>(R.id.apply_button)
-            // An Apply that was pressed a moment ago is still on its way: it is not pressed twice
-            // (the second one went back as well, and left the editor)
-            if (SystemClock.uptimeMillis() - lastApplyAt < 3000) return true
-            if (apply != null && apply.isEnabled && apply.visibility == View.VISIBLE) {
-                lastApplyAt = SystemClock.uptimeMillis()
-                suppressReopen = true
-                apply.performClick()
-                rootView.postDelayed({ suppressReopen = false }, 1600)
-                return true
-            }
-            return false
-        }
-        fun ensureOpen() {
-            val mine = ++openGeneration
-            fun step(tries: Int, verified: Boolean = false) {
-                if (!isAdded || mine != openGeneration || tries > 40) return
-                val word = activeWord ?: return
-                if (optionOpen()) {
-                    if (openedWord == word) {
-                        if (panelVisible()) {
-                            // Once more a moment later: an Apply may have been putting it away
-                            if (!verified) rootView.postDelayed({ step(tries + 1, true) }, 1000)
-                            return
-                        }
-                        // The editor says it is open but the panel is not on the screen (it was asked
-                        // while the last one was still going away): wait, and if it does not come,
-                        // put it away and ask again
-                        if (tries > 8) {
-                            closeOption()
-                            openedWord = null
-                        }
-                        rootView.postDelayed({ step(tries + 1) }, 600)
-                        return
-                    }
-                    // Another panel is open: it is put away first
-                    if (!applyIfEdited()) closeOption()
-                    openedWord = null
-                    rootView.postDelayed({ step(tries + 1) }, 600)
-                } else {
-                    rowWith(word)?.performClick()
-                    openedWord = word
-                    rootView.postDelayed({ step(tries + 1) }, 700)
-                }
-            }
-            step(0)
-        }
-        /**
-         * Before leaving what is open (another tab, the other screen, the editor): something edited
-         * and not saved asks "keep editing" (saved now) or "discard" (put back as it was).
-         * [then] gets how long to wait until the editor has put the panel away.
-         */
-        /**
-         * Puts the edit back through the editor's own discard. Back makes the editor ask "keep
-         * editing / discard"; the answer is given for the user as soon as the question is there
-         * (waiting for it, not for a fixed time), so it is never shown for the user to answer again.
-         */
-        fun discardEdits(then: () -> Unit) {
-            lock.resetToCurrent()
-            home.resetToCurrent()
-            LockPreviewState.wallpaperChanged.value = false
-            if (!optionOpen()) {
-                then()
-                return
-            }
-            pendingDiscard = null
-            internalBack = true
-            requireActivity().onBackPressedDispatcher.onBackPressed()
-            internalBack = false
-            var tries = 0
-            lateinit var answer: Runnable
-            answer = Runnable {
-                val question = pendingDiscard
-                if (question != null) {
-                    question.onDiscard.invoke()
-                    pendingDiscard = null
-                    then()
-                } else if (tries++ < 40) {
-                    rootView.postDelayed(answer, 50)
-                } else {
-                    then()
-                }
-            }
-            rootView.postDelayed(answer, 30)
-        }
-        fun confirmLeave(then: (Long) -> Unit) {
-            val apply = rootView.findViewById<ApplyButton>(R.id.apply_button)
-            if (apply == null || !apply.isEnabled || apply.visibility != View.VISIBLE) {
-                then(0L)
-                return
-            }
-            android.app.AlertDialog.Builder(
-                ctx,
-                if ((ctx.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
-                        android.content.res.Configuration.UI_MODE_NIGHT_YES
-                ) {
-                    android.R.style.Theme_DeviceDefault_Dialog_Alert
-                } else {
-                    android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
-                },
-            )
-                .setTitle(R.string.wallpaper_style_unsaved_title)
-                .setMessage(R.string.wallpaper_style_unsaved_message)
-                .setPositiveButton(R.string.wallpaper_style_keep_editing) { _, _ ->
-                    applyIfEdited()
-                    openedWord = null
-                    then(1500L)
-                }
-                .setNegativeButton(R.string.wallpaper_style_discard) { _, _ ->
-                    openedWord = null
-                    discardEdits { then(700L) }
-                }
-                .setOnCancelListener { /* nothing changes */ }
-                .show()
-        }
-        fun selectTab(tab: Int, word: String?) {
-            if (word == null) {
-                // Photo: the file browser; the tab that is open stays
-                browsingLock = shownScreen == Screen.LOCK_SCREEN
-                browsePicker.launch(arrayOf("image/*"))
-                return
-            }
-            if (word == SWITCH_SCREEN) {
-                // The other screen: the lock screen's editor, or the home screen's
-                val other = if (shownScreen == Screen.LOCK_SCREEN) Screen.HOME_SCREEN else Screen.LOCK_SCREEN
-                confirmLeave { delay ->
-                    rootView.postDelayed(
-                        {
-                            openedWord = null
-                            openGeneration++
-                            closeOption()
-                            show(other)
-                            rootView.postDelayed({ ensureOpen() }, 700)
-                        },
-                        delay,
-                    )
-                }
-                return
-            }
-            if (tab == activeTab) return
-            confirmLeave { delay ->
-                activeTab = tab
-                activeWord = word
-                paintTabs()
-                if (delay == 0L) ensureOpen() else rootView.postDelayed({ ensureOpen() }, delay)
-            }
-        }
-        // The cross at the top left, and Back, leave the editor (with the same question when
-        // something is edited): the panels are not put away alone, as the tabs would stay lit
-        // over nothing. What the editor does itself (the way back after Apply) passes through.
-        requireActivity().onBackPressedDispatcher.addCallback(
-            viewLifecycleOwner,
-            object : androidx.activity.OnBackPressedCallback(true) {
-                override fun handleOnBackPressed() {
-                    val applying = SystemClock.uptimeMillis() - lastApplyAt < 3500
-                    if (internalBack || applying || !optionOpen()) {
-                        isEnabled = false
-                        requireActivity().onBackPressedDispatcher.onBackPressed()
-                        isEnabled = true
-                        return
-                    }
-                    val apply = rootView.findViewById<ApplyButton>(R.id.apply_button)
-                    val edited = apply != null && apply.isEnabled && apply.visibility == View.VISIBLE
-                    if (!edited) {
-                        requireActivity().finish()
-                        return
-                    }
-                    // Edited and not saved: the cross puts it all back and goes to the first tab's
-                    // panel (Clock, or Colors on the home screen), without asking
-                    activeTab = 1
-                    activeWord = if (shownScreen == Screen.LOCK_SCREEN) "clock" else "color"
-                    openedWord = null
-                    paintTabs()
-                    discardEdits { rootView.postDelayed({ ensureOpen() }, 700) }
-                }
-            },
-        )
-        fun buildTabs(screen: Screen) {
-            shownScreen = screen
-            // The second tab (Clock, or Colors on the home screen) is the one open at the start
-            activeTab = 1
-            activeWord = if (screen == Screen.LOCK_SCREEN) "clock" else "color"
-            tabs.removeAllViews()
-            val items =
-                if (screen == Screen.LOCK_SCREEN) {
-                    listOf(
-                        R.string.wallpaper_style_photo to null,
-                        R.string.wallpaper_style_clock to "clock",
-                        R.string.wallpaper_style_shortcuts to "shortcut",
-                        R.string.wallpaper_style_home_screen to SWITCH_SCREEN,
-                    )
-                } else {
-                    listOf(
-                        R.string.wallpaper_style_photo to null,
-                        R.string.wallpaper_style_colors to "color",
-                        R.string.wallpaper_style_icons to "icon",
-                        R.string.wallpaper_style_layout to "grid|layout",
-                        R.string.wallpaper_style_lock_screen to SWITCH_SCREEN,
-                    )
-                }
-            items.forEachIndexed { i, (label, word) ->
-                val tab = TextView(ctx).apply {
-                    setText(label)
-                    textSize = 14f
-                    setSingleLine(true)
-                    setPadding(dp(13), dp(9), dp(13), dp(9))
-                    gravity = Gravity.CENTER
-                    background = android.graphics.drawable.GradientDrawable().apply {
-                        cornerRadius = dp(22).toFloat()
-                        setColor(Color.argb(60, 128, 128, 128))
-                    }
-                    tag = word
-                    setOnClickListener { selectTab(i, word) }
-                }
-                // Light or dark, the text and the pill follow the theme of the editor
-                ColorUpdateBinder.bind(
-                    setColor = { color -> tab.setTextColor(color) },
-                    color = colorUpdateViewModel.colorOnSurface,
-                    shouldAnimate = { false },
-                    lifecycleOwner = viewLifecycleOwner,
-                )
-                ColorUpdateBinder.bind(
-                    setColor = { color ->
-                        (tab.background as? android.graphics.drawable.GradientDrawable)?.setColor(color)
-                    },
-                    color = colorUpdateViewModel.colorSurfaceContainerHigh,
-                    shouldAnimate = { false },
-                    lifecycleOwner = viewLifecycleOwner,
-                )
-                tabs.addView(
-                    tab,
-                    LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { setMargins(dp(4), 0, dp(4), 0) },
-                )
-            }
-            paintTabs()
-            // A tab whose row the editor does not have (no grid on this device) is not shown
-            rootView.postDelayed(
-                {
-                    if (!isAdded) return@postDelayed
-                    for (i in 0 until tabs.childCount) {
-                        val tab = tabs.getChildAt(i)
-                        val tag = tab.tag as? String ?: continue
-                        if (tag != SWITCH_SCREEN && rowWith(tag) == null) tab.visibility = View.GONE
-                    }
-                },
-                2500,
-            )
-        }
-        tabBuilder = ::buildTabs
-
-        val host = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            isClickable = true
-            addView(stack, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-            addView(tabs, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { setMargins(0, 0, 0, 0) })
-        }
-        // It covers the original pager, in the colour of the page
-        ColorUpdateBinder.bind(
-            setColor = { color -> host.setBackgroundColor(color) },
-            color = colorUpdateViewModel.colorSurfaceContainer,
-            shouldAnimate = { false },
-            lifecycleOwner = viewLifecycleOwner,
-        )
-        header.addView(host, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        // The original pager is gone: its surfaces are kept off (see setPreviewPagerVisible), so
-        // it is never drawn, never touched and never asks for a preview
-        rootView.findViewById<View>(R.id.preview_pager)?.visibility = View.GONE
-        val startScreen = customizationPickerViewModel.selectedPreviewScreen.value
-        show(startScreen)
-        sourcesWanted = false
-        // The panel of the first tab opens by itself once the editor has made its rows
-        rootView.postDelayed({ ensureOpen() }, 500)
-        // Sliding to another wallpaper is a change to apply: the Apply button is lit
-        lateinit var lit: Runnable
-        lit = Runnable {
-            LockPreviewState.wallpaperChanged.value = lock.hasChange() || home.hasChange()
-            if (isAdded) rootView.postDelayed(lit, 300)
-        }
-        rootView.postDelayed(lit, 600)
-
-        rootView.findViewById<View>(R.id.apply_button)?.let { apply ->
-            var wasEnabled = apply.isEnabled
-            lateinit var watch: Runnable
-            watch = Runnable {
-                if (apply.isEnabled != wasEnabled) {
-                    wasEnabled = apply.isEnabled
-                    lock.rerenderPreviews()
-                    home.rerenderPreviews()
-                }
-                if (isAdded) rootView.postDelayed(watch, 1500)
-            }
-            rootView.postDelayed(watch, 1500)
-        }
-
-        // The original rows are not shown, on either screen: the tabs press them instead. They get
-        // no height (the editor changes their visibility, but not their size).
-        for (id in listOf(R.id.lock_customization_option_container, R.id.home_customization_option_container)) {
-            rootView.findViewById<ViewGroup>(id)?.let { rows ->
-                rows.layoutParams = rows.layoutParams.apply { height = 0 }
-                rows.requestLayout()
-            }
-        }
-
-        // The editor's Apply also sets the wallpapers the cards chose, and makes the previews again
-        rootView.findViewById<ApplyButton>(R.id.apply_button)?.onBeforeClick = {
-            lastApplyAt = SystemClock.uptimeMillis()
-            lock.applyWallpaper {}
-            home.applyWallpaper {}
-            lock.rerenderPreviews(1500)
-            home.rerenderPreviews(1500)
-            // The editor puts the panel away when it applies: the open tab's panel comes back
-            if (!suppressReopen) {
-                rootView.postDelayed({ ensureOpen() }, 700)
-            }
-        }
-    }
-
     private fun setupToolbar(toolbarContainer: ConstraintLayout) {
         val toolbar: Toolbar = toolbarContainer.requireViewById(R.id.toolbar)
         val navButton: MaterialButton = toolbarContainer.requireViewById(R.id.nav_button)
@@ -1928,8 +1426,6 @@ class CustomizationPickerFragment :
     }
 
     companion object {
-        const val KEY_AFTER_ENTER_ANIMATION = "after_enter_animation"
-        private const val SWITCH_SCREEN = "__switch_screen"
         private const val ANIMATION_DURATION = 200
         private const val CLOCK_EDITOR_APPLICATION_RESULT = "IS_CLOCK_APPLIED_SUCCESS"
     }
@@ -1990,9 +1486,12 @@ class CustomizationPickerFragment :
     }
 
     private fun showPreviewPagerAndBindAlphaAnimation(previewPager: ClickableMotionLayout) {
-        // Graphium: the original pager of two previews is never shown, so it is kept off and its
-        // alpha animation is not bound; the slider of the wallpapers is the preview now.
-        setPreviewPagerVisible(previewPager = previewPager, isVisible = false)
+        setPreviewPagerVisible(previewPager = previewPager, isVisible = true)
+        PreviewAlphaAnimationBinder.bind(
+            previewPager = previewPager,
+            viewModel = customizationPickerViewModel,
+            lifecycleOwner = viewLifecycleOwner,
+        )
     }
 
     /**
@@ -2001,9 +1500,7 @@ class CustomizationPickerFragment :
      * issue due to the unexpected [SurfaceView] callbacks of onSurfaceCreated and
      * onSurfaceDestroyed, during Fragment transition.
      */
-    private fun setPreviewPagerVisible(previewPager: View, @Suppress("UNUSED_PARAMETER") isVisible: Boolean) {
-        // Graphium: always off. A SurfaceView that is not visible never gets a surface, so the
-        // original two previews are never asked for.
+    private fun setPreviewPagerVisible(previewPager: View, isVisible: Boolean) {
         val lockPreviewLabel: View = previewPager.requireViewById(R.id.lock_preview_label)
         val homePreviewLabel: View = previewPager.requireViewById(R.id.home_preview_label)
         val lockPreview: View = previewPager.requireViewById(R.id.lock_preview)
@@ -2012,12 +1509,12 @@ class CustomizationPickerFragment :
         val lockWorkspaceSurface: SurfaceView = lockPreview.requireViewById(R.id.workspace_surface)
         val homeWallpaperSurface: SurfaceView = homePreview.requireViewById(R.id.wallpaper_surface)
         val homeWorkspaceSurface: SurfaceView = homePreview.requireViewById(R.id.workspace_surface)
-        lockPreviewLabel.visibility = View.INVISIBLE
-        lockWallpaperSurface.visibility = View.INVISIBLE
-        lockWorkspaceSurface.visibility = View.INVISIBLE
-        homePreviewLabel.visibility = View.INVISIBLE
-        homeWallpaperSurface.visibility = View.INVISIBLE
-        homeWorkspaceSurface.visibility = View.INVISIBLE
+        lockPreviewLabel.visibility = if (isVisible) View.VISIBLE else View.INVISIBLE
+        lockWallpaperSurface.visibility = if (isVisible) View.VISIBLE else View.INVISIBLE
+        lockWorkspaceSurface.visibility = if (isVisible) View.VISIBLE else View.INVISIBLE
+        homePreviewLabel.visibility = if (isVisible) View.VISIBLE else View.INVISIBLE
+        homeWallpaperSurface.visibility = if (isVisible) View.VISIBLE else View.INVISIBLE
+        homeWorkspaceSurface.visibility = if (isVisible) View.VISIBLE else View.INVISIBLE
     }
 
     /**
